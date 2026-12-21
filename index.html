@@ -86,7 +86,7 @@ footer b{color:var(--ink)}
   </div>
   <div class="hero">
     <div>
-      <h1>Qualcosa non va? <span>Lo scopriamo in un minuto.</span></h1>
+      <h1>Qualcosa non va? <span>Lo scopriamo in due minuti.</span></h1>
       <p>Ciao, sono Fibrino! 😄 Ditemi cosa succede, premete il pulsante e controllo io la linea, il telefono e i vostri programmi. Alla fine vi dico di chi è il problema e cosa fare.</p>
     </div>
     <div id="heroM"></div>
@@ -162,7 +162,7 @@ const CONFIG = {
   voip: [ /* { name:"Centralino VoIP", url:"https://..." } */ ],
   apps: [ /* { name:"Gestionale", url:"https://..." }, { name:"Sito dell'hotel", url:"https://..." } */ ],
   speed: "https://speed.cloudflare.com",
-  pings: 30,           // richieste per misurare latenza e perdita
+  pingSec: 60,         // durata (secondi) della misura di latenza e pacchetti persi
   ftAsn: [41327, 196753, 208018],   // reti (AS) di Fiber Telecom
   monitorMin: 5        // durata del monitoraggio continuo
 };
@@ -245,19 +245,25 @@ async function timed(url, opt = {}, ms = 8000) {
 }
 const reach = async url => { let r = await timed(url, { mode: "no-cors" }); if (!r.ok) r = await timed(url, { mode: "no-cors" }); return r; };
 
-async function pingSeries(url, n, onStep) {
-  const v = []; let lost = 0;
-  for (let i = 0; i < n; i++) {
+/* Prove continue per "sec" secondi (4 al secondo).
+   Un browser usa TCP: un pacchetto perso viene rispedito e si vede come un ritardo improvviso.
+   Contiamo quindi come persi sia le risposte mai arrivate (timeout) sia i picchi anomali
+   (oltre 3 volte la mediana e +200 ms), che sono la firma di un pacchetto ritrasmesso. */
+async function pingSeries(url, sec, onStep) {
+  const v = []; let lost = 0, n = 0; const end = performance.now() + sec * 1000;
+  while (performance.now() < end) {
     const r = await timed(url, { mode: "no-cors" }, 2000);
-    r.ok ? v.push(r.ms) : lost++;
-    onStep && onStep(i + 1, n);
-    await sleep(80);
+    n++; r.ok ? v.push(r.ms) : lost++;
+    onStep && onStep(Math.max(0, Math.ceil((end - performance.now()) / 1000)), n);
+    await sleep(Math.max(0, 250 - (r.ms || 0)));
   }
-  if (!v.length) return { ok: false, loss: 100 };
-  const s = v.slice(1).length ? v.slice(1) : v;          // la prima apre la connessione
-  const so = [...s].sort((a, b) => a - b), avg = so[Math.floor(so.length / 2)];   // mediana
+  if (!v.length) return { ok: false, loss: 100, n, lost };
+  const s = v.length > 1 ? v.slice(1) : v;              // la prima apre la connessione
+  const so = [...s].sort((a, b) => a - b), med = so[Math.floor(so.length / 2)];
+  const spikes = s.filter(x => x > Math.max(med * 3, med + 200)).length;
   const jit = s.length > 1 ? s.slice(1).reduce((a, b, i) => a + Math.abs(b - s[i]), 0) / (s.length - 1) : 0;
-  return { ok: true, ms: Math.round(Math.min(...s)), avg: Math.round(avg), jitter: Math.round(jit), loss: Math.round(lost / n * 100) };
+  return { ok: true, ms: Math.round(so[0]), avg: Math.round(med), jitter: Math.round(jit), n, lost, spikes,
+           loss: Math.round((lost + spikes) / n * 1000) / 10 };
 }
 
 // Latenza "sotto carico": misura il ping mentre la linea è occupata dal download/upload
@@ -336,12 +342,12 @@ async function run() {
   R.net.ft = await reach(CONFIG.fibertelecom); set("ft", R.net.ft.ok ? "ok" : "ko", R.net.ft.ok ? Math.round(R.net.ft.ms) + " ms" : "Non risponde"); tick("Salutiamo Fiber Telecom… 👋");
 
   const online = R.net.g8.ok || R.net.dns.ok;
-  line("ping", "Latenza e pacchetti persi", CONFIG.pings + " prove verso il server più vicino");
-  $("msg").textContent = "Misuriamo la stabilità della linea, quella che conta per il telefono… 📞";
+  line("ping", "Latenza e pacchetti persi", "Prove continue per " + CONFIG.pingSec + " secondi");
+  $("msg").textContent = "Un minuto di prove continue per scovare i pacchetti persi: è quello che conta per il telefono… 📞";
   if (online) {
     const c = await colo(); R.colo = c;
-    R.ping = await pingSeries(CONFIG.speed + "/__down?bytes=0", CONFIG.pings, (i, n) => $("v-ping").textContent = i + "/" + n);
-    const parts = R.ping.ok ? [stOf(R.ping.avg, 60, 150), stOf(R.ping.jitter, 20, 40), stOf(R.ping.loss, 0, 2)] : ["ko"];
+    R.ping = await pingSeries(CONFIG.speed + "/__down?bytes=0", CONFIG.pingSec, (left, n) => $("v-ping").textContent = left + " s · " + n + " prove");
+    const parts = R.ping.ok ? [stOf(R.ping.avg, 60, 150), stOf(R.ping.jitter, 20, 40), stOf(R.ping.loss, 1, 3)] : ["ko"];
     const st = parts.includes("ko") ? "ko" : parts.includes("warn") ? "warn" : "ok";
     set("ping", st, R.ping.ok ? R.ping.avg + " ms · " + R.ping.loss + "% persi" : "Nessuna risposta");
   } else set("ping", "ko", "Saltato");
@@ -478,7 +484,7 @@ function report(title) {
     "Dispositivo usato: " + DEV[R.dev] + (R.dev !== "cavo" ? "  ⚠ NON col cavo" : ""),
     "",
     "8.8.8.8: " + f(n.g8) + " | DNS: " + (n.dns.ok ? "OK" : "KO") + " | Fiber Telecom: " + f(n.ft),
-    "Latenza: " + (p.ok ? p.avg + " ms (min " + p.ms + ", jitter " + p.jitter + ")" : "-") + " | Persi: " + (p.ok ? p.loss + "%" : "-"),
+    "Latenza: " + (p.ok ? p.avg + " ms (min " + p.ms + ", jitter " + p.jitter + ")" : "-") + " | Persi: " + (p.ok ? p.loss + "% (" + p.lost + " senza risposta + " + p.spikes + " ritrasmessi su " + p.n + " prove in " + CONFIG.pingSec + " s)" : "-"),
     "Download: " + (R.down?.ok ? R.down.mbps + " Mbit/s" : "-") + " | Upload: " + (R.up?.ok ? R.up.mbps + " Mbit/s" : "-"),
     "Latenza sotto carico: " + (R.bloat != null ? "+" + R.bloat + " ms" : "-"),
     "Operatore: " + (R.isp?.asn ? (R.isp.isp || "") + " (AS" + R.isp.asn + ")" + (R.isp.ft ? "" : "  ⚠ NON Fiber Telecom") : "-") + (R.isp?.city ? " · " + R.isp.city : ""),
