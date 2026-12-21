@@ -28,6 +28,21 @@ h2{font-size:21px;margin:0 0 4px}
 .opt:hover{border-color:#555}
 .opt[aria-pressed=true]{border-color:var(--mag);background:#2a1220}
 .opt:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid var(--cy);outline-offset:2px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center}
+.mascot{width:150px;height:auto;animation:hop 2.4s ease-in-out infinite;transform-origin:50% 100%}
+.mascot .mouth{animation:laugh .45s ease-in-out infinite alternate;transform-origin:60px 78px}
+.mascot .led{animation:blink 1.2s steps(2) infinite}.mascot .led2{animation-delay:.6s}
+@keyframes hop{0%,100%{transform:translateY(0) rotate(0)}20%{transform:translateY(-10px) rotate(-4deg)}40%{transform:translateY(0) rotate(3deg)}}
+@keyframes laugh{to{transform:scaleY(.7)}}
+@keyframes blink{50%{opacity:.25}}
+@media(prefers-reduced-motion:reduce){.mascot,.mascot *{animation:none!important}}
+@media(max-width:600px){.mascot{width:96px}}
+#verdict .vm{float:right;width:96px;margin:0 0 6px 10px}
+.pc{display:flex;gap:14px;align-items:flex-start;background:linear-gradient(90deg,#2bc0e422,#f0136a22);border:1px solid #2bc0e466;border-radius:14px;padding:14px 16px;margin-bottom:18px}
+.pc b.i{font-size:30px;line-height:1;flex:none;width:36px}
+.pc p{margin:2px 0 0;color:#d4d4de;font-size:15px}
+.seg{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.seg .opt{min-height:0;padding:10px 14px;flex:1 1 150px}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
 label{font-size:14px;color:var(--mut)}
 input{font:inherit;font-size:16px;width:100%;padding:11px 12px;margin-top:4px;border-radius:10px;border:1px solid var(--line);background:#0f0f16;color:var(--ink)}
@@ -69,13 +84,18 @@ footer b{color:var(--ink)}
     <span class="net">Rete Breuil-Cervinia</span>
   </div>
   <div class="hero">
-    <h1>Qualcosa non va? <span>Lo scopriamo in un minuto.</span></h1>
-    <p>Diteci cosa succede, premete il pulsante e il test controlla la linea, il telefono e i vostri programmi. Alla fine vi diciamo di chi è il problema e cosa fare.</p>
+    <div>
+      <h1>Qualcosa non va? <span>Lo scopriamo in un minuto.</span></h1>
+      <p>Ciao, sono Fibrino! 😄 Ditemi cosa succede, premete il pulsante e controllo io la linea, il telefono e i vostri programmi. Alla fine vi dico di chi è il problema e cosa fare.</p>
+    </div>
+    <div id="heroM"></div>
   </div>
 </header>
 
 <main>
   <section id="ask">
+    <div class="pc"><b class="i">🖥️</b><div><b>Fate il test dal PC fisso collegato con il cavo</b>
+      <p>Il Wi‑Fi spesso è più lento e soffre di interferenze (muri, altri dispositivi, distanza dal router): un test fatto in Wi‑Fi può far sembrare guasta una linea che funziona benissimo. Per un risultato affidabile usate sempre il PC fisso col cavo di rete.</p></div></div>
     <h2>Cosa non va?</h2>
     <p class="hint">Scegliete una o più voci.</p>
     <div class="opts" id="opts"></div>
@@ -83,6 +103,12 @@ footer b{color:var(--ink)}
       <div><label for="hotel">Nome della struttura</label><input id="hotel" placeholder="Es. Hotel Bucaneve" autocomplete="organization"></div>
       <div><label for="where">Dove succede?</label><input id="where" placeholder="Es. reception, camere, ufficio…"></div>
     </div>
+    <div style="margin-top:16px"><label>Da quale dispositivo fate il test?</label>
+      <div class="seg" id="dev">
+        <button class="opt" type="button" data-d="cavo" aria-pressed="true">🖥️ PC fisso col cavo</button>
+        <button class="opt" type="button" data-d="wifi" aria-pressed="false">📶 PC in Wi‑Fi</button>
+        <button class="opt" type="button" data-d="tel" aria-pressed="false">📱 Telefono o tablet</button>
+      </div></div>
     <button class="go" id="go" disabled>Avvia il test</button>
   </section>
 
@@ -129,6 +155,34 @@ const CONFIG = {
 };
 /* ================================================== */
 
+/* Fibrino, il router simpatico. mood: "laugh" | "meh" | "sad" */
+function mascot(mood, cls) {
+  const g = "fg" + cls.replace(/\W/g, "");
+  const eyes = mood === "laugh"
+    ? '<path d="M38 60q6-8 12 0M70 60q6-8 12 0" stroke="#1a0a12" stroke-width="4" fill="none" stroke-linecap="round"/>'
+    : '<circle cx="44" cy="60" r="5" fill="#1a0a12"/><circle cx="76" cy="60" r="5" fill="#1a0a12"/><circle cx="46" cy="58" r="1.6" fill="#fff"/><circle cx="78" cy="58" r="1.6" fill="#fff"/>';
+  const brows = mood === "sad" ? '<path d="M36 50l14 4M84 50l-14 4" stroke="#1a0a12" stroke-width="3.5" stroke-linecap="round"/>' :
+                mood === "meh" ? '<path d="M37 50h13M70 49l14 -3" stroke="#1a0a12" stroke-width="3.5" stroke-linecap="round"/>' : '';
+  const mouth = mood === "laugh"
+    ? '<g class="mouth"><path d="M42 72q18 26 36 0z" fill="#5a0b24"/><path d="M50 84q10 6 20 0q-4-6-10-6t-10 6z" fill="#ff7aa8"/><path d="M44 72h32" stroke="#fff" stroke-width="3"/></g>'
+    : mood === "meh" ? '<path d="M46 80q8-4 14 0t14-2" stroke="#1a0a12" stroke-width="4" fill="none" stroke-linecap="round"/>'
+    : '<path d="M46 84q14-12 28 0" stroke="#1a0a12" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M84 54q4 8 0 12q-4-4 0-12z" fill="#7fd8ff"/>';
+  return `<svg class="${cls}" viewBox="0 0 152 130" role="img" aria-label="Fibrino, la mascotte">
+  <defs><linearGradient id="${g}" x1="0" x2="1"><stop offset="0" stop-color="#f0136a"/><stop offset="1" stop-color="#ff3600"/></linearGradient></defs>
+  <path d="M34 34L24 6M86 34L96 6" stroke="#ddd" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="24" cy="6" r="5" fill="#2bc0e4"/><circle cx="96" cy="6" r="5" fill="#2bc0e4"/>
+  ${mood === "laugh" ? '<path d="M8 50q-6 -14 6 -20" stroke="url(#'+g+')" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M112 50q6 -14 -6 -20" stroke="url(#'+g+')" stroke-width="7" fill="none" stroke-linecap="round"/>'
+    : '<path d="M10 70q-4 12 6 16M110 70q4 12 -6 16" stroke="url(#'+g+')" stroke-width="7" fill="none" stroke-linecap="round"/>'}
+  <rect x="12" y="30" width="96" height="76" rx="26" fill="url(#${g})"/>
+  <rect x="22" y="40" width="76" height="56" rx="20" fill="#ffd9e6"/>
+  <circle cx="34" cy="74" r="6" fill="#ff8fb3" opacity=".7"/><circle cx="86" cy="74" r="6" fill="#ff8fb3" opacity=".7"/>
+  ${eyes}${brows}${mouth}
+  <circle class="led" cx="40" cy="100" r="3" fill="#2fd27a"/><circle class="led led2" cx="52" cy="100" r="3" fill="#2bc0e4"/><circle class="led" cx="64" cy="100" r="3" fill="#2fd27a"/>
+  <rect x="34" y="106" width="12" height="16" rx="5" fill="#a00d48"/><rect x="74" y="106" width="12" height="16" rx="5" fill="#a00d48"/>
+  ${mood === "laugh" ? '<text x="100" y="30" font-size="14" font-weight="800" fill="#2bc0e4" font-family="Open Sans,sans-serif">ah ah!</text>' : ''}
+</svg>`;
+}
+
 const OPTS = [
   ["noint",  "🚫", "Internet non va proprio"],
   ["slow",   "🐢", "Va tutto lento"],
@@ -143,6 +197,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const picked = new Set();
+$("heroM").innerHTML = mascot("laugh", "mascot");
 const COLO = {MXP:"Milano",LIN:"Milano",TRN:"Torino",ZRH:"Zurigo",GVA:"Ginevra",FCO:"Roma",MRS:"Marsiglia",FRA:"Francoforte",PAR:"Parigi",CDG:"Parigi",VIE:"Vienna",MUC:"Monaco"};
 
 $("opts").innerHTML = OPTS.map(([id, e, t]) =>
@@ -153,6 +208,13 @@ $("opts").onclick = e => {
   b.setAttribute("aria-pressed", on);
   on ? picked.add(b.dataset.id) : picked.delete(b.dataset.id);
   $("go").disabled = !picked.size;
+};
+let dev = "cavo";
+const DEV = { cavo: "PC fisso col cavo", wifi: "PC in Wi‑Fi", tel: "Telefono/tablet (Wi‑Fi)" };
+$("dev").onclick = e => {
+  const b = e.target.closest(".opt"); if (!b) return;
+  dev = b.dataset.d;
+  $("dev").querySelectorAll(".opt").forEach(x => x.setAttribute("aria-pressed", x === b));
 };
 try { $("hotel").value = localStorage.getItem("ft_hotel") || ""; } catch(e) {}
 
@@ -230,7 +292,7 @@ async function run() {
   try { localStorage.setItem("ft_hotel", $("hotel").value); } catch (e) {}
   $("ask").style.display = "none"; $("out").style.display = "none"; $("run").style.display = "block";
   $("list").innerHTML = ""; $("bar").style.width = "0";
-  R = { when: new Date(), picked: [...picked], net: {}, voip: [], apps: [] };
+  R = { when: new Date(), picked: [...picked], dev, net: {}, voip: [], apps: [] };
   steps = 7 + CONFIG.voip.length + CONFIG.apps.length; done = 0;
 
   line("g8", "Google DNS 8.8.8.8", "La linea esce su Internet?");
@@ -293,6 +355,7 @@ function verdict() {
     "Da questo dispositivo non si raggiunge nulla: né 8.8.8.8 né i siti.",
     ["Controllate che il cavo sia collegato o di essere sul Wi‑Fi giusto.",
      "Spegnete il router, contate fino a 30, riaccendetelo e aspettate 3 minuti.",
+     ...(R.dev !== "cavo" ? ["Se possibile provate dal PC fisso col cavo: in Wi‑Fi il problema può essere solo la copertura."] : []),
      "Rifate il test. Se è ancora rosso chiamate l'assistenza Rete Breuil-Cervinia: in questo caso tocca a noi! 🛠️"]];
   if (!n.dns.ok) return ["ko", "La linea c'è, ma i nomi dei siti non vengono trovati",
     "8.8.8.8 risponde, quindi la fibra funziona, ma il DNS (la rubrica di Internet) no.",
@@ -319,6 +382,10 @@ function verdict() {
   }
   if (P.includes("noint")) { tx.push("Da questo dispositivo Internet funziona."); tips.push("Se un altro PC o telefono non naviga, il problema è su quel dispositivo o sul suo Wi‑Fi: riavviatelo e verificate la rete a cui è collegato."); }
   if (!tx.length) tx.push("Linea, telefono e velocità sono tutti a posto.");
+  if (R.dev !== "cavo") {
+    tx.push("<br><br>⚠️ <b>Attenzione: il test è stato fatto in Wi‑Fi.</b> Il Wi‑Fi può essere più lento e avere interferenze, quindi questi numeri potrebbero non rappresentare la vera linea.");
+    tips.unshift("Rifate il test dal <b>PC fisso collegato con il cavo</b>: è l'unico modo per sapere se il problema è la linea o il Wi‑Fi.");
+  }
   if (!tips.length) tips.push("Se il problema torna, rifate il test in quel momento e mandateci il riepilogo.");
   return [st, title, tx.join(" "), tips];
 }
@@ -326,7 +393,7 @@ function verdict() {
 function results() {
   const [st, title, tx, tips] = verdict();
   $("verdict").className = st;
-  $("verdict").innerHTML = `<h2>${title}</h2><p style="margin:0">${tx}</p><ul>${tips.map(t => "<li>" + t + "</li>").join("")}</ul>`;
+  $("verdict").innerHTML = mascot(st === "ok" ? "laugh" : st === "warn" ? "meh" : "sad", "mascot vm") + `<h2>${title}</h2><p style="margin:0">${tx}</p><ul>${tips.map(t => "<li>" + t + "</li>").join("")}</ul>`;
   const p = R.ping || {}, c = R.colo || {};
   $("srv").textContent = c.colo ? "Server di misura: " + (COLO[c.colo] || c.colo) + " (" + c.colo + ")" + (c.ip ? " · Il vostro IP: " + c.ip : "") : "";
   const k = [["Download", R.down?.ok ? R.down.mbps : "—", "Mbit/s"], ["Upload", R.up?.ok ? R.up.mbps : "—", "Mbit/s"],
@@ -345,6 +412,7 @@ function report(title) {
     "TEST RETE BREUIL-CERVINIA — " + R.when.toLocaleString("it-IT"),
     "Struttura: " + ($("hotel").value || "-") + "   Dove: " + ($("where").value || "-"),
     "Problema segnalato: " + R.picked.map(i => nm[i]).join(", "),
+    "Dispositivo usato: " + DEV[R.dev] + (R.dev !== "cavo" ? "  ⚠ NON col cavo" : ""),
     "",
     "8.8.8.8: " + f(n.g8) + " | DNS: " + (n.dns.ok ? "OK" : "KO") + " | Fiber Telecom: " + f(n.ft),
     "Latenza: " + (p.ok ? p.avg + " ms (min " + p.ms + ", jitter " + p.jitter + ")" : "-") + " | Persi: " + (p.ok ? p.loss + "%" : "-"),
