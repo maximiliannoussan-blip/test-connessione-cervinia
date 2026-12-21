@@ -73,6 +73,8 @@ input{font:inherit;font-size:16px;width:100%;padding:11px 12px;margin-top:4px;bo
 pre{white-space:pre-wrap;background:#0f0f16;border:1px solid var(--line);padding:12px;border-radius:10px;font-size:13px;color:#d8d8e2}
 .acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
 .tl{display:flex;flex-wrap:wrap;gap:2px}.tl i{width:6px;height:18px;border-radius:2px;background:var(--ok)}.tl i.w{background:var(--warn)}.tl i.x{background:var(--ko)}
+a.go{display:block;text-align:center;text-decoration:none;background:linear-gradient(90deg,#1faa55,#25d366)}
+#verdict a.go{margin-top:16px}
 footer{text-align:center;color:var(--mut);font-size:13px;padding:10px 16px 30px}
 footer b{color:var(--ink)}
 @media(max-width:600px){.row2{grid-template-columns:1fr}.big{grid-template-columns:1fr 1fr}section{padding:18px}}
@@ -140,7 +142,9 @@ footer b{color:var(--ink)}
     </section>
     <section>
       <h2>Riepilogo per l'assistenza</h2>
-      <p class="hint">Copiatelo e mandatelo via WhatsApp o email: ci serve per aiutarvi.</p>
+      <p class="hint">Mandatelo a Maximilian: ci serve per aiutarvi.</p>
+      <a class="go wa" href="#" target="_blank" rel="noopener">Invia il riepilogo a Maximilian su WhatsApp</a>
+      <p class="hint" style="margin:8px 0 14px">Si apre WhatsApp con il testo già scritto: premete solo Invia. Numero: 334 999 2727</p>
       <pre id="report"></pre>
       <div class="acts">
         <button class="sec" id="copy">Copia riepilogo</button>
@@ -461,7 +465,7 @@ function verdict() {
 function results() {
   const [st, title, tx, tips] = verdict();
   $("verdict").className = st;
-  $("verdict").innerHTML = mascot(st === "ok" ? "laugh" : st === "warn" ? "meh" : "sad", "mascot vm") + `<h2>${title}</h2><p style="margin:0">${tx}</p><ul>${tips.map(t => "<li>" + t + "</li>").join("")}</ul>`;
+  $("verdict").innerHTML = mascot(st === "ok" ? "laugh" : st === "warn" ? "meh" : "sad", "mascot vm") + `<h2>${title}</h2><p style="margin:0">${tx}</p><ul>${tips.map(t => "<li>" + t + "</li>").join("")}</ul><a class="go wa" href="#" target="_blank" rel="noopener">Invia il risultato a Maximilian su WhatsApp</a>`;
   const p = R.ping || {}, c = R.colo || {};
   $("srv").textContent = c.colo ? "Server di misura: " + (COLO[c.colo] || c.colo) + " (" + c.colo + ")" + (c.ip ? " · Il vostro IP: " + c.ip : "") : "";
   const k = [["Download", R.down?.ok ? R.down.mbps : "—", "Mbit/s"], ["Upload", R.up?.ok ? R.up.mbps : "—", "Mbit/s"],
@@ -522,6 +526,11 @@ async function monitor() {
     MON.lost ? "Qualche pacchetto perso, ma nessuna interruzione vera. 👍" : "Linea stabile per tutti i " + CONFIG.monitorMin + " minuti. 😄";
   $("report").textContent = report($("verdict").querySelector("h2").textContent);
 }
+const WA = "393349992727";
+document.addEventListener("click", e => {
+  const a = e.target.closest("a.wa"); if (!a) return;
+  a.href = "https://wa.me/" + WA + "?text=" + encodeURIComponent($("report").textContent);
+});
 $("monBtn").onclick = monitor;
 $("go").onclick = run;
 $("again").onclick = () => { $("out").style.display = "none"; $("ask").style.display = "block"; scrollTo(0, 0); };
