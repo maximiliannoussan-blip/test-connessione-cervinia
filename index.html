@@ -75,6 +75,12 @@ pre{white-space:pre-wrap;background:#0f0f16;border:1px solid var(--line);padding
 .tl{display:flex;flex-wrap:wrap;gap:2px}.tl i{width:6px;height:18px;border-radius:2px;background:var(--ok)}.tl i.w{background:var(--warn)}.tl i.x{background:var(--ko)}
 a.go{display:block;text-align:center;text-decoration:none;background:linear-gradient(90deg,#1faa55,#25d366)}
 #verdict a.go{margin-top:16px}
+.q{padding:12px 0;border-bottom:1px solid var(--line)}.q:last-child{border-bottom:0}
+.q p{margin:0 0 8px;font-weight:600}.q p small{display:block;font-weight:400;color:var(--mut);font-size:14px}
+.q .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));max-width:420px}.q .seg .opt{text-align:center;padding:10px 6px}
+.q .opt[data-v=no][aria-pressed=true]{border-color:var(--ko);background:#2a1212}
+.q .fix{display:none;margin-top:10px;padding:10px 12px;border-radius:10px;background:#2a1212;border:1px solid #ff4d4d66;font-size:15px}
+.q.no .fix{display:block}.q.ns .fix{display:block;background:#2a2312;border-color:#ffb02066}
 footer{text-align:center;color:var(--mut);font-size:13px;padding:10px 16px 30px}
 footer b{color:var(--ink)}
 @media(max-width:600px){.row2{grid-template-columns:1fr}.big{grid-template-columns:1fr 1fr}section{padding:18px}}
@@ -99,7 +105,10 @@ footer b{color:var(--ink)}
   <section id="ask">
     <div class="pc"><b class="i">🖥️</b><div><b>Fate il test dal PC fisso collegato con il cavo</b>
       <p>Il Wi‑Fi spesso è più lento e soffre di interferenze (muri, altri dispositivi, distanza dal router): un test fatto in Wi‑Fi può far sembrare guasta una linea che funziona benissimo. Per un risultato affidabile usate sempre il PC fisso col cavo di rete.</p></div></div>
-    <h2>Cosa non va?</h2>
+    <h2>Prima un controllo veloce 🔌</h2>
+    <p class="hint">Rispondete a queste tre domande: spesso il problema si risolve già qui.</p>
+    <div id="checks"></div>
+    <h2 style="margin-top:22px">Cosa non va?</h2>
     <p class="hint">Scegliete una o più voci.</p>
     <div class="opts" id="opts"></div>
     <div class="row2">
@@ -225,6 +234,31 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const picked = new Set();
+const CHECKS = [
+  ["power", "Gli apparati hanno corrente?", "Router, switch, centralino: prese, ciabatte e interruttori sono accesi?",
+   "Senza corrente non funziona niente: controllate prese, ciabatte e interruttori, riaccendete gli apparati e aspettate 3–5 minuti prima di fare il test.",
+   "Guardate gli apparati: se nessuna lucina è accesa, manca la corrente."],
+  ["ft", "Gli apparati Fiber Telecom sono alimentati?", "Le scatole con il marchio FT hanno le lucine accese?",
+   "Se gli apparati Fiber Telecom sono spenti la linea non può arrivare: controllate la loro presa e l'alimentatore, riaccendeteli e aspettate 5 minuti. Se le luci restano spente, fate comunque il test e mandate il risultato a Maximilian.",
+   "Cercate le scatole con il marchio FT o Fiber Telecom: se sono tutte spente, il problema è la corrente."],
+  ["fw", "Il vostro firewall è acceso?", "È l'apparato che protegge la vostra rete (se ce l'avete).",
+   "Il firewall è il cancello della vostra rete: se è spento o bloccato, Internet non passa. Accendetelo (o riavviatelo) e aspettate qualche minuto.",
+   "Se non sapete cos'è, va bene così: il test ci aiuterà a capirlo."]
+];
+const ANS = { si: "Sì", no: "No", ns: "Non so" }, chk = {};
+$("checks").innerHTML = CHECKS.map(([id, q, sub]) => `<div class="q" id="q-${id}"><p>${q}<small>${sub}</small></p>
+  <div class="seg">${Object.entries(ANS).map(([v, t]) => `<button class="opt" type="button" data-q="${id}" data-v="${v}" aria-pressed="false">${t}</button>`).join("")}</div>
+  <div class="fix" id="f-${id}"></div></div>`).join("");
+$("checks").onclick = e => {
+  const b = e.target.closest(".opt"); if (!b) return;
+  const id = b.dataset.q, v = b.dataset.v, c = CHECKS.find(x => x[0] === id);
+  chk[id] = v;
+  b.parentNode.querySelectorAll(".opt").forEach(x => x.setAttribute("aria-pressed", x === b));
+  $("q-" + id).className = "q " + (v === "si" ? "" : v);
+  $("f-" + id).textContent = v === "no" ? "👉 " + c[3] : v === "ns" ? "💡 " + c[4] : "";
+  canGo();
+};
+function canGo() { $("go").disabled = !picked.size || CHECKS.some(c => !chk[c[0]]); }
 $("heroM").innerHTML = mascot("laugh", "mascot");
 const COLO = {MXP:"Milano",LIN:"Milano",TRN:"Torino",ZRH:"Zurigo",GVA:"Ginevra",FCO:"Roma",MRS:"Marsiglia",FRA:"Francoforte",PAR:"Parigi",CDG:"Parigi",VIE:"Vienna",MUC:"Monaco"};
 
@@ -235,7 +269,7 @@ $("opts").onclick = e => {
   const on = b.getAttribute("aria-pressed") !== "true";
   b.setAttribute("aria-pressed", on);
   on ? picked.add(b.dataset.id) : picked.delete(b.dataset.id);
-  $("go").disabled = !picked.size;
+  canGo();
 };
 let dev = "cavo";
 const DEV = { cavo: "PC fisso col cavo", wifi: "PC in Wi‑Fi", tel: "Telefono/tablet (Wi‑Fi)" };
@@ -342,7 +376,7 @@ async function run() {
   try { localStorage.setItem("ft_hotel", $("hotel").value); } catch (e) {}
   $("ask").style.display = "none"; $("out").style.display = "none"; $("run").style.display = "block";
   $("list").innerHTML = ""; $("bar").style.width = "0";
-  R = { when: new Date(), picked: [...picked], dev, net: {}, voip: [], apps: [], sites: [] };
+  R = { when: new Date(), picked: [...picked], dev, chk: { ...chk }, net: {}, voip: [], apps: [], sites: [] };
   steps = 10 + CONFIG.voip.length + CONFIG.apps.length; done = 0;
 
   line("g8", "Google DNS 8.8.8.8", "La linea esce su Internet?");
@@ -432,6 +466,12 @@ function verdict() {
   const fast = dn.ok && dn.mbps >= 20 && up.ok && up.mbps >= 5;
   const L = [];   // [stato, titolo, testo, consigli[]]
 
+  const noPow = R.chk.power === "no" || R.chk.ft === "no", noFw = R.chk.fw === "no";
+  if (!online && (noPow || noFw)) return ["ko", noPow ? "Probabile causa: gli apparati non hanno corrente 🔌" : "Probabile causa: il firewall è spento 🧱",
+    "Avete risposto che " + [R.chk.power === "no" && "gli apparati non hanno corrente", R.chk.ft === "no" && "gli apparati Fiber Telecom non sono alimentati", noFw && "il firewall è spento"].filter(Boolean).join(" e ") + ", e infatti la linea non esce su Internet.",
+    [noPow && "Controllate prese, ciabatte e interruttori e riaccendete gli apparati (anche quelli Fiber Telecom).",
+     noFw && "Accendete o riavviate il firewall.",
+     "Aspettate 5 minuti e rifate il test. Se è ancora rosso, inviate il risultato a Maximilian."].filter(Boolean)];
   if (!online) return ["ko", "La linea non esce su Internet 😟",
     "Da questo dispositivo non si raggiunge nulla: né 8.8.8.8 né i siti.",
     ["Controllate che il cavo sia collegato o di essere sul Wi‑Fi giusto.",
@@ -517,6 +557,7 @@ function report(title) {
     "Struttura: " + ($("hotel").value || "-") + "   Dove: " + ($("where").value || "-"),
     "Problema segnalato: " + R.picked.map(i => nm[i]).join(", "),
     "Dispositivo usato: " + DEV[R.dev] + (R.dev !== "cavo" ? "  ⚠ NON col cavo" : ""),
+    "Controlli: corrente apparati " + ANS[R.chk.power] + " | apparati FT alimentati " + ANS[R.chk.ft] + " | firewall acceso " + ANS[R.chk.fw],
     "",
     "8.8.8.8: " + f(n.g8) + " | DNS: " + (n.dns.ok ? "OK" : "KO") + " | Fiber Telecom: " + f(n.ft),
     "Latenza: " + (p.ok ? p.avg + " ms (min " + p.ms + ", jitter " + p.jitter + ")" : "-") + " | Persi: " + (p.ok ? p.loss + "% (" + p.lost + " senza risposta + " + p.spikes + " ritrasmessi su " + p.n + " prove in " + CONFIG.pingSec + " s)" : "-"),
