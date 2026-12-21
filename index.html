@@ -88,7 +88,7 @@ footer b{color:var(--ink)}
   </div>
   <div class="hero">
     <div>
-      <h1>Qualcosa non va? <span>Lo scopriamo in due minuti.</span></h1>
+      <h1>Qualcosa non va? <span>Lo scopriamo in un minuto.</span></h1>
       <p>Ciao, sono Fibrino! 😄 Ditemi cosa succede, premete il pulsante e controllo io la linea, il telefono e i vostri programmi. Alla fine vi dico di chi è il problema e cosa fare.</p>
     </div>
     <div id="heroM"></div>
@@ -164,9 +164,20 @@ footer b{color:var(--ink)}
 const CONFIG = {
   fibertelecom: "https://www.fibertelecom.it/assets/img/favicon.png",
   voip: [ /* { name:"Centralino VoIP", url:"https://..." } */ ],
+  sites: [            // siti più usati, per vedere se "Internet" si apre davvero
+    { name: "Google", url: "https://www.google.it" },
+    { name: "YouTube", url: "https://www.youtube.com" },
+    { name: "WhatsApp Web", url: "https://web.whatsapp.com" },
+    { name: "Facebook", url: "https://www.facebook.com" },
+    { name: "Instagram", url: "https://www.instagram.com" },
+    { name: "Booking.com", url: "https://www.booking.com" },
+    { name: "La Stampa", url: "https://www.lastampa.it" },
+    { name: "Radio Deejay", url: "https://www.deejay.it" },
+    { name: "Cervinia", url: "https://www.cervinia.it" }
+  ],
   apps: [ /* { name:"Gestionale", url:"https://..." }, { name:"Sito dell'hotel", url:"https://..." } */ ],
   speed: "https://speed.cloudflare.com",
-  pingSec: 60,         // durata (secondi) della misura di latenza e pacchetti persi
+  pingSec: 30,         // durata (secondi) della misura di latenza e pacchetti persi
   ftAsn: [41327, 196753, 208018],   // reti (AS) di Fiber Telecom
   monitorMin: 5        // durata del monitoraggio continuo
 };
@@ -331,8 +342,8 @@ async function run() {
   try { localStorage.setItem("ft_hotel", $("hotel").value); } catch (e) {}
   $("ask").style.display = "none"; $("out").style.display = "none"; $("run").style.display = "block";
   $("list").innerHTML = ""; $("bar").style.width = "0";
-  R = { when: new Date(), picked: [...picked], dev, net: {}, voip: [], apps: [] };
-  steps = 9 + CONFIG.voip.length + CONFIG.apps.length; done = 0;
+  R = { when: new Date(), picked: [...picked], dev, net: {}, voip: [], apps: [], sites: [] };
+  steps = 10 + CONFIG.voip.length + CONFIG.apps.length; done = 0;
 
   line("g8", "Google DNS 8.8.8.8", "La linea esce su Internet?");
   $("msg").textContent = "Bussiamo alla porta di Internet… 🚪";
@@ -347,7 +358,7 @@ async function run() {
 
   const online = R.net.g8.ok || R.net.dns.ok;
   line("ping", "Latenza e pacchetti persi", "Prove continue per " + CONFIG.pingSec + " secondi");
-  $("msg").textContent = "Un minuto di prove continue per scovare i pacchetti persi: è quello che conta per il telefono… 📞";
+  $("msg").textContent = "30 secondi di prove continue per scovare i pacchetti persi: è quello che conta per il telefono… 📞";
   if (online) {
     const c = await colo(); R.colo = c;
     R.ping = await pingSeries(CONFIG.speed + "/__down?bytes=0", CONFIG.pingSec, (left, n) => $("v-ping").textContent = left + " s · " + n + " prove");
@@ -398,6 +409,14 @@ async function run() {
       set(id, r.ok ? stOf(r.ms, 1500, 4000) : "ko", r.ok ? Math.round(r.ms) + " ms" : (r.timeout ? "Non risponde" : "Irraggiungibile")); tick();
     }
   }
+  $("msg").textContent = "Proviamo ad aprire i siti più usati… 📰🎧🏔️";
+  CONFIG.sites.forEach((a, i) => line("s" + i, a.name, a.url.replace("https://", "")));
+  R.sites = await Promise.all(CONFIG.sites.map(async (a, i) => {
+    const r = await reach(a.url);
+    set("s" + i, r.ok ? stOf(r.ms, 2000, 5000) : "ko", r.ok ? Math.round(r.ms) + " ms" : "Non si apre");
+    return { ...a, ...r };
+  }));
+  tick();
   tick("Fatto! ✅");
   await sleep(400);
   results();
@@ -408,6 +427,7 @@ function verdict() {
   const P = R.picked, n = R.net, p = R.ping || {}, dn = R.down || {}, up = R.up || {};
   const online = n.g8.ok || n.dns.ok;
   const badApps = [...R.voip, ...R.apps].filter(a => !a.ok).map(a => a.name);
+  const badSites = R.sites.filter(a => !a.ok).map(a => a.name), okSites = R.sites.length - badSites.length;
   const voipOk = p.ok && p.avg <= 150 && p.jitter <= 30 && p.loss <= 1;
   const fast = dn.ok && dn.mbps >= 20 && up.ok && up.mbps >= 5;
   const L = [];   // [stato, titolo, testo, consigli[]]
@@ -452,6 +472,17 @@ function verdict() {
     else { tx.push("Latenza " + p.avg + " ms e " + p.loss + "% di pacchetti persi: la linea è perfetta per il telefono."); tips.push("Se le chiamate hanno ancora problemi, riavviate il telefono/centralino e contattate il fornitore del servizio VoIP."); }
   }
   if (P.includes("noint")) { tx.push("Da questo dispositivo Internet funziona."); tips.push("Se un altro PC o telefono non naviga, il problema è su quel dispositivo o sul suo Wi‑Fi: riavviatelo e verificate la rete a cui è collegato."); }
+  if (R.sites.length) {
+    if (!badSites.length) tx.push("Si aprono tutti i " + R.sites.length + " siti più usati (Google, YouTube, La Stampa, Deejay, Cervinia…).");
+    else if (okSites >= R.sites.length / 2) {
+      tx.push("Non si apre: <b>" + badSites.map(esc).join(", ") + "</b>. Gli altri " + okSites + " siti sì, quindi il problema è di quel sito, non della linea.");
+      if (P.includes("site")) tips.push("Riprovate più tardi: quando un solo sito non si apre, di solito è un problema del sito stesso.");
+    } else {
+      st = "ko"; title = "Molti siti non si aprono";
+      tx.push("Si aprono solo " + okSites + " siti su " + R.sites.length + ". Potrebbe esserci un blocco (firewall, filtro contenuti o antivirus) su questo dispositivo o sul router.");
+      tips.push("Provate da un altro PC: se lì funziona, il blocco è su questo computer. Altrimenti mandateci il riepilogo.");
+    }
+  }
   if (!tx.length) tx.push("Linea, telefono e velocità sono tutti a posto.");
   if (R.isp && R.isp.asn && !R.isp.ft) title = "Attenzione: non state usando la linea Fiber Telecom";
   if (R.dev !== "cavo") {
@@ -495,6 +526,7 @@ function report(title) {
     ...(MON.done ? ["Monitoraggio " + CONFIG.monitorMin + " min: " + MON.n + " prove, " + MON.lost + " perse, " + MON.drops + " interruzioni, picco " + MON.max + " ms"] : []),
     "Server misura: " + ((R.colo || {}).colo || "-") + " | IP: " + ((R.colo || {}).ip || "-"),
     ...[...R.voip, ...R.apps].map(a => a.name + ": " + f(a)),
+    "Siti aperti: " + R.sites.filter(a => a.ok).length + "/" + R.sites.length + (R.sites.some(a => !a.ok) ? " — NON si aprono: " + R.sites.filter(a => !a.ok).map(a => a.name).join(", ") : ""),
     "",
     "Esito: " + title.replace(/<[^>]+>/g, ""),
     "Dispositivo: " + navigator.userAgent
