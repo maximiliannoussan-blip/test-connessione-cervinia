@@ -61,7 +61,7 @@ input{font:inherit;font-size:16px;width:100%;padding:11px 12px;margin-top:4px;bo
 @media(prefers-reduced-motion:reduce){.go1 .dot{animation:none}.prog i{transition:none}}
 .t .n{flex:1}.t small{display:block;color:var(--mut);font-size:13px}
 .t .v{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
-.big{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:6px 0 16px}
+.big{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:6px 0 16px}
 .k{background:#0f0f16;border:1px solid var(--line);border-radius:14px;padding:12px}
 .k span{display:block;font-size:13px;color:var(--mut)}
 .k b{font-size:26px;line-height:1.2}
@@ -72,6 +72,7 @@ input{font:inherit;font-size:16px;width:100%;padding:11px 12px;margin-top:4px;bo
 #verdict ul{margin:10px 0 0;padding-left:20px}
 pre{white-space:pre-wrap;background:#0f0f16;border:1px solid var(--line);padding:12px;border-radius:10px;font-size:13px;color:#d8d8e2}
 .acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.tl{display:flex;flex-wrap:wrap;gap:2px}.tl i{width:6px;height:18px;border-radius:2px;background:var(--ok)}.tl i.w{background:var(--warn)}.tl i.x{background:var(--ko)}
 footer{text-align:center;color:var(--mut);font-size:13px;padding:10px 16px 30px}
 footer b{color:var(--ink)}
 @media(max-width:600px){.row2{grid-template-columns:1fr}.big{grid-template-columns:1fr 1fr}section{padding:18px}}
@@ -128,6 +129,16 @@ footer b{color:var(--ink)}
       <div id="list2"></div>
     </section>
     <section>
+      <h2>Il problema va e viene?</h2>
+      <p class="hint">Lasciate la pagina aperta: controllo la linea ogni 2 secondi per 5 minuti e conto ogni interruzione.</p>
+      <button class="sec" id="monBtn">Avvia il monitoraggio di 5 minuti</button>
+      <div id="monOut" style="display:none;margin-top:12px">
+        <div class="big" id="monK"></div>
+        <div class="tl" id="monTl"></div>
+        <p class="hint" id="monMsg" style="margin-top:10px"></p>
+      </div>
+    </section>
+    <section>
       <h2>Riepilogo per l'assistenza</h2>
       <p class="hint">Copiatelo e mandatelo via WhatsApp o email: ci serve per aiutarvi.</p>
       <pre id="report"></pre>
@@ -151,7 +162,9 @@ const CONFIG = {
   voip: [ /* { name:"Centralino VoIP", url:"https://..." } */ ],
   apps: [ /* { name:"Gestionale", url:"https://..." }, { name:"Sito dell'hotel", url:"https://..." } */ ],
   speed: "https://speed.cloudflare.com",
-  pings: 30            // richieste per misurare latenza e perdita
+  pings: 30,           // richieste per misurare latenza e perdita
+  ftAsn: [41327, 196753, 208018],   // reti (AS) di Fiber Telecom
+  monitorMin: 5        // durata del monitoraggio continuo
 };
 /* ================================================== */
 
@@ -247,6 +260,22 @@ async function pingSeries(url, n, onStep) {
   return { ok: true, ms: Math.round(Math.min(...s)), avg: Math.round(avg), jitter: Math.round(jit), loss: Math.round(lost / n * 100) };
 }
 
+// Latenza "sotto carico": misura il ping mentre la linea è occupata dal download/upload
+function loadedPinger() {
+  const v = []; let on = true;
+  (async () => { await sleep(600); while (on) { const r = await timed(CONFIG.speed + "/__down?bytes=0", { mode: "no-cors" }, 2500); if (on && r.ok) v.push(r.ms); await sleep(150); } })();
+  return () => { on = false; if (v.length < 3) return null; const so = [...v].sort((a, b) => a - b); return Math.round(so[Math.floor(so.length / 2)]); };
+}
+async function ispInfo() {
+  try {
+    const j = await (await timed2("https://ipwho.is/")).json();
+    if (!j || j.success === false) return {};
+    const c = j.connection || {};
+    return { asn: c.asn, isp: c.isp || c.org, city: j.city, ip: j.ip };
+  } catch (e) { return {}; }
+}
+async function timed2(url) { const c = new AbortController(); setTimeout(() => c.abort(), 6000); return fetch(url, { cache: "no-store", signal: c.signal }); }
+
 async function download(onUpd) {
   let best = 0, bytes = 1e6; const start = performance.now();
   while (performance.now() - start < 14000) {
@@ -293,7 +322,7 @@ async function run() {
   $("ask").style.display = "none"; $("out").style.display = "none"; $("run").style.display = "block";
   $("list").innerHTML = ""; $("bar").style.width = "0";
   R = { when: new Date(), picked: [...picked], dev, net: {}, voip: [], apps: [] };
-  steps = 7 + CONFIG.voip.length + CONFIG.apps.length; done = 0;
+  steps = 9 + CONFIG.voip.length + CONFIG.apps.length; done = 0;
 
   line("g8", "Google DNS 8.8.8.8", "La linea esce su Internet?");
   $("msg").textContent = "Bussiamo alla porta di Internet… 🚪";
@@ -318,16 +347,38 @@ async function run() {
   } else set("ping", "ko", "Saltato");
   tick();
 
+  line("isp", "Siete sulla linea Fiber Telecom?", "Operatore della connessione in uso");
+  if (online) {
+    $("msg").textContent = "Vediamo da che strada uscite su Internet… 🛣️";
+    R.isp = await ispInfo();
+    const isFt = R.isp.asn && (CONFIG.ftAsn.includes(+R.isp.asn) || /fiber ?telecom/i.test(R.isp.isp || ""));
+    R.isp.ft = isFt;
+    set("isp", !R.isp.asn ? "warn" : isFt ? "ok" : "ko", !R.isp.asn ? "Non verificabile" : isFt ? "Sì, Fiber Telecom" : "No: " + (R.isp.isp || "AS" + R.isp.asn));
+  } else set("isp", "ko", "Saltato");
+  tick();
+
   line("down", "Velocità in download", "Ricevere: navigare, scaricare, video");
   line("up", "Velocità in upload", "Inviare: allegati, backup, videochiamate");
   if (online) {
     $("msg").textContent = "Spingiamo sull'acceleratore… 🏎️";
+    let stopL = loadedPinger();
     R.down = await download(m => $("v-down").textContent = m.toFixed(0) + " Mbit/s…");
+    R.loadDown = stopL();
     set("down", R.down.ok ? stHi(R.down.mbps, 20, 5) : "warn", R.down.ok ? R.down.mbps + " Mbit/s" : "Non misurabile"); tick();
     $("msg").textContent = "E ora in salita… ⛰️";
+    stopL = loadedPinger();
     R.up = await upload(m => $("v-up").textContent = m.toFixed(0) + " Mbit/s…");
+    R.loadUp = stopL();
     set("up", R.up.ok ? stHi(R.up.mbps, 5, 1) : "warn", R.up.ok ? R.up.mbps + " Mbit/s" : "Non misurabile"); tick();
   } else { set("down", "ko", "Saltato"); set("up", "ko", "Saltato"); tick(); tick(); }
+
+  line("bloat", "Latenza sotto carico", "Il telefono regge se qualcuno scarica?");
+  const base = (R.ping || {}).avg, worst = Math.max(R.loadDown || 0, R.loadUp || 0);
+  if (base && worst) {
+    R.bloat = Math.max(0, worst - base);
+    set("bloat", stOf(R.bloat, 30, 100), "+" + R.bloat + " ms");
+  } else set("bloat", "warn", "Non misurabile");
+  tick();
 
   $("msg").textContent = "Controlliamo i vostri programmi… 💻";
   for (const [kind, arr] of [["voip", CONFIG.voip], ["apps", CONFIG.apps]]) {
@@ -362,6 +413,16 @@ function verdict() {
     ["Riavviate il router e rifate il test.", "Se persiste, mandateci il riepilogo qui sotto e dite «problema DNS»."]];
 
   let st = "ok", title = "La rete Breuil-Cervinia funziona alla grande 💪", tx = [], tips = [];
+  if (R.isp && R.isp.asn && !R.isp.ft) {
+    st = "warn"; title = "Attenzione: non state usando la linea Fiber Telecom";
+    tx.push("Questo dispositivo esce su Internet con <b>" + esc(R.isp.isp || "AS" + R.isp.asn) + "</b>, non con la rete Breuil-Cervinia.");
+    tips.push("Controllate di essere collegati alla rete giusta (non a una linea di riserva, a un hotspot del telefono o a un'altra rete Wi‑Fi).");
+  }
+  if (R.bloat > 100 && (P.includes("voip") || P.includes("video") || P.includes("slow"))) {
+    st = st === "ok" ? "warn" : st;
+    tx.push("Quando la linea è piena, la latenza sale di <b>" + R.bloat + " ms</b>: telefonate e videochiamate gracchiano se qualcuno sta scaricando.");
+    tips.push("Evitate grossi download, backup e aggiornamenti durante l'orario di lavoro, oppure chiedeteci di attivare la priorità per il telefono (QoS) sul router.");
+  }
   if (P.includes("app") || P.includes("site")) {
     if (badApps.length) { st = "warn"; title = "La rete funziona: è il server del programma che non risponde";
       tx.push("Non risponde: <b>" + badApps.map(esc).join(", ") + "</b>. Tutto il resto di Internet arriva bene, quindi non è un guasto della linea.");
@@ -382,6 +443,7 @@ function verdict() {
   }
   if (P.includes("noint")) { tx.push("Da questo dispositivo Internet funziona."); tips.push("Se un altro PC o telefono non naviga, il problema è su quel dispositivo o sul suo Wi‑Fi: riavviatelo e verificate la rete a cui è collegato."); }
   if (!tx.length) tx.push("Linea, telefono e velocità sono tutti a posto.");
+  if (R.isp && R.isp.asn && !R.isp.ft) title = "Attenzione: non state usando la linea Fiber Telecom";
   if (R.dev !== "cavo") {
     tx.push("<br><br>⚠️ <b>Attenzione: il test è stato fatto in Wi‑Fi.</b> Il Wi‑Fi può essere più lento e avere interferenze, quindi questi numeri potrebbero non rappresentare la vera linea.");
     tips.unshift("Rifate il test dal <b>PC fisso collegato con il cavo</b>: è l'unico modo per sapere se il problema è la linea o il Wi‑Fi.");
@@ -397,7 +459,8 @@ function results() {
   const p = R.ping || {}, c = R.colo || {};
   $("srv").textContent = c.colo ? "Server di misura: " + (COLO[c.colo] || c.colo) + " (" + c.colo + ")" + (c.ip ? " · Il vostro IP: " + c.ip : "") : "";
   const k = [["Download", R.down?.ok ? R.down.mbps : "—", "Mbit/s"], ["Upload", R.up?.ok ? R.up.mbps : "—", "Mbit/s"],
-             ["Latenza", p.ok ? p.avg : "—", "ms (±" + (p.jitter ?? "–") + ")"], ["Pacchetti persi", p.ok ? p.loss : "—", "%"]];
+             ["Latenza", p.ok ? p.avg : "—", "ms (±" + (p.jitter ?? "–") + ")"], ["Pacchetti persi", p.ok ? p.loss : "—", "%"],
+             ["Sotto carico", R.bloat != null ? "+" + R.bloat : "—", "ms"], ["Operatore", R.isp?.asn ? (R.isp.ft ? "Fiber Telecom" : "Altro") : "—", R.isp?.asn ? "AS" + R.isp.asn : ""]];
   $("kpi").innerHTML = k.map(([a, b, u]) => `<div class="k"><span>${a}</span><b>${b}</b> <em>${u}</em></div>`).join("");
   $("list2").innerHTML = $("list").innerHTML.replaceAll('id="', 'data-x="');
   $("report").textContent = report(title);
@@ -417,6 +480,9 @@ function report(title) {
     "8.8.8.8: " + f(n.g8) + " | DNS: " + (n.dns.ok ? "OK" : "KO") + " | Fiber Telecom: " + f(n.ft),
     "Latenza: " + (p.ok ? p.avg + " ms (min " + p.ms + ", jitter " + p.jitter + ")" : "-") + " | Persi: " + (p.ok ? p.loss + "%" : "-"),
     "Download: " + (R.down?.ok ? R.down.mbps + " Mbit/s" : "-") + " | Upload: " + (R.up?.ok ? R.up.mbps + " Mbit/s" : "-"),
+    "Latenza sotto carico: " + (R.bloat != null ? "+" + R.bloat + " ms" : "-"),
+    "Operatore: " + (R.isp?.asn ? (R.isp.isp || "") + " (AS" + R.isp.asn + ")" + (R.isp.ft ? "" : "  ⚠ NON Fiber Telecom") : "-") + (R.isp?.city ? " · " + R.isp.city : ""),
+    ...(MON.done ? ["Monitoraggio " + CONFIG.monitorMin + " min: " + MON.n + " prove, " + MON.lost + " perse, " + MON.drops + " interruzioni, picco " + MON.max + " ms"] : []),
     "Server misura: " + ((R.colo || {}).colo || "-") + " | IP: " + ((R.colo || {}).ip || "-"),
     ...[...R.voip, ...R.apps].map(a => a.name + ": " + f(a)),
     "",
@@ -425,6 +491,32 @@ function report(title) {
   ].join("\n");
 }
 
+const MON = { n: 0, lost: 0, drops: 0, max: 0, done: false };
+async function monitor() {
+  Object.assign(MON, { n: 0, lost: 0, drops: 0, max: 0, done: false });
+  $("monBtn").disabled = true; $("monOut").style.display = "block"; $("monTl").innerHTML = "";
+  const end = Date.now() + CONFIG.monitorMin * 60000; let run = 0;
+  const draw = () => {
+    $("monK").innerHTML = [["Prove", MON.n, ""], ["Perse", MON.lost, MON.n ? "(" + Math.round(MON.lost / MON.n * 100) + "%)" : ""], ["Interruzioni", MON.drops, ""],
+      ["Picco latenza", MON.max || "—", "ms"]].map(([a, b, u]) => `<div class="k"><span>${a}</span><b>${b}</b> <em>${u}</em></div>`).join("");
+    const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+    $("monMsg").textContent = left ? "Ancora " + Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0") + "… non chiudete la pagina 🕵️" : "";
+  };
+  while (Date.now() < end) {
+    const r = await timed(CONFIG.speed + "/__down?bytes=0", { mode: "no-cors" }, 2000);
+    MON.n++;
+    const i = document.createElement("i");
+    if (r.ok) { run = 0; MON.max = Math.max(MON.max, Math.round(r.ms)); if (r.ms > 300) i.className = "w"; }
+    else { MON.lost++; run++; i.className = "x"; if (run === 3) MON.drops++; }
+    $("monTl").append(i); draw();
+    await sleep(2000);
+  }
+  MON.done = true; $("monBtn").disabled = false; $("monBtn").textContent = "Ripeti il monitoraggio";
+  $("monMsg").textContent = MON.drops ? "⚠️ La linea si è interrotta " + MON.drops + " volte: mandateci il riepilogo, lo analizziamo noi." :
+    MON.lost ? "Qualche pacchetto perso, ma nessuna interruzione vera. 👍" : "Linea stabile per tutti i " + CONFIG.monitorMin + " minuti. 😄";
+  $("report").textContent = report($("verdict").querySelector("h2").textContent);
+}
+$("monBtn").onclick = monitor;
 $("go").onclick = run;
 $("again").onclick = () => { $("out").style.display = "none"; $("ask").style.display = "block"; scrollTo(0, 0); };
 $("copy").onclick = async () => {
