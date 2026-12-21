@@ -106,7 +106,7 @@ footer b{color:var(--ink)}
     <div class="pc"><b class="i">🖥️</b><div><b>Fate il test dal PC fisso collegato con il cavo</b>
       <p>Il Wi‑Fi spesso è più lento e soffre di interferenze (muri, altri dispositivi, distanza dal router): un test fatto in Wi‑Fi può far sembrare guasta una linea che funziona benissimo. Per un risultato affidabile usate sempre il PC fisso col cavo di rete.</p></div></div>
     <h2>Prima un controllo veloce 🔌</h2>
-    <p class="hint">Rispondete a queste tre domande: spesso il problema si risolve già qui.</p>
+    <p class="hint">Andate al rack (l'armadio di rete) e verificate questi tre punti: spesso il problema si risolve già qui.</p>
     <div id="checks"></div>
     <h2 style="margin-top:22px">Cosa non va?</h2>
     <p class="hint">Scegliete una o più voci.</p>
@@ -235,15 +235,15 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">"
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const picked = new Set();
 const CHECKS = [
-  ["power", "Gli apparati hanno corrente?", "Router, switch, centralino: prese, ciabatte e interruttori sono accesi?",
-   "Senza corrente non funziona niente: controllate prese, ciabatte e interruttori, riaccendete gli apparati e aspettate 3–5 minuti prima di fare il test.",
-   "Guardate gli apparati: se nessuna lucina è accesa, manca la corrente."],
-  ["ft", "Gli apparati Fiber Telecom sono alimentati?", "Le scatole con il marchio FT hanno le lucine accese?",
-   "Se gli apparati Fiber Telecom sono spenti la linea non può arrivare: controllate la loro presa e l'alimentatore, riaccendeteli e aspettate 5 minuti. Se le luci restano spente, fate comunque il test e mandate il risultato a Maximilian.",
-   "Cercate le scatole con il marchio FT o Fiber Telecom: se sono tutte spente, il problema è la corrente."],
-  ["fw", "Il vostro firewall è acceso?", "È l'apparato che protegge la vostra rete (se ce l'avete).",
-   "Il firewall è il cancello della vostra rete: se è spento o bloccato, Internet non passa. Accendetelo (o riavviatelo) e aspettate qualche minuto.",
-   "Se non sapete cos'è, va bene così: il test ci aiuterà a capirlo."]
+  ["power", "Gli apparati nel rack sono alimentati?", "Andate al rack (armadio di rete) e verificate che gli apparati abbiano corrente: prese, ciabatte/PDU e interruttori accesi.",
+   "Senza corrente non funziona niente: verificate nel rack prese, ciabatte/PDU e interruttori, ridate corrente agli apparati e aspettate 3–5 minuti prima di fare il test.",
+   "Guardate nel rack: se gli apparati hanno le luci spente, manca la corrente."],
+  ["ft", "Gli apparati Fiber Telecom nel rack sono accesi?", "Verificate nel rack che gli apparati FT siano alimentati e abbiano le luci accese.",
+   "Se gli apparati FT nel rack sono spenti la linea non può arrivare: verificate che abbiano corrente (presa, PDU, alimentatore), riaccendeteli e aspettate 5 minuti. Se restano spenti, fate comunque il test e mandate il risultato a Maximilian.",
+   "Nel rack cercate gli apparati Fiber Telecom (FT): se hanno le luci spente, non sono alimentati."],
+  ["fw", "Il vostro firewall nel rack è acceso?", "Verificate nel rack che il vostro firewall sia alimentato e acceso.",
+   "Il firewall è il cancello della vostra rete: se è spento o senza corrente, Internet non passa. Verificate l'alimentazione nel rack, accendetelo (o riavviatelo) e aspettate qualche minuto.",
+   "Se non sapete qual è il firewall nel rack, va bene così: il test ci aiuterà a capirlo."]
 ];
 const ANS = { si: "Sì", no: "No", ns: "Non so" }, chk = {};
 $("checks").innerHTML = CHECKS.map(([id, q, sub]) => `<div class="q" id="q-${id}"><p>${q}<small>${sub}</small></p>
