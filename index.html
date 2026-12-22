@@ -514,6 +514,7 @@ async function run() {
   $("msg").textContent = "Proviamo ad aprire i siti più usati… 📰🎧🏔️";
   const GRP = { tv: "Streaming e TV", work: "Lavoro e videochiamate" };
   CONFIG.sites.forEach((a, i) => line("s" + i, a.name, (GRP[a.g] || "Siti") + " · " + a.url.replace("https://", "")));
+  R.fwSusp = null;
   R.sites = await Promise.all(CONFIG.sites.map(async (a, i) => {
     const r = await reach(a.url);
     if (!r.ok) { const h = new URL(a.url).hostname; r.dns = await dnsExists(h); }
@@ -596,11 +597,20 @@ function verdict() {
   if (R.sites.length) {
     if (!badSites.length) tx.push("Si aprono tutti i " + R.sites.length + " siti e servizi provati: Google, La Stampa, Deejay, Cervinia, Netflix, Disney+, DAZN, HBO Max, Teams, Zoom…");
     else if (okSites >= R.sites.length / 2) {
-      tx.push("Non si apre: <b>" + badSites.map(esc).join(", ") + "</b>. Gli altri " + okSites + " siti sì, quindi il problema è di quel sito, non della linea.");
-      if (P.includes("site")) tips.push("Riprovate più tardi: quando un solo sito non si apre, di solito è un problema del sito stesso.");
+      const tvBad = R.sites.some(a => !a.ok && a.g === "tv");
+      if (badSites.length >= 2 || tvBad) {
+        R.fwSusp = badSites;
+        tx.push("Non si aprono: <b>" + badSites.map(esc).join(", ") + "</b>. Gli altri " + okSites + " siti sì, quindi la linea funziona.<br><br>⚠️ <b>Attenzione: potrebbe essere il vostro firewall.</b> Succede spesso: dal PC col cavo Netflix, Disney+, DAZN o altri siti non si aprono, mentre dal Wi‑Fi o dal telefono sì. Vuol dire che la linea funziona e che è il firewall (o il filtro contenuti) della vostra rete a bloccarli. La linea Fiber Telecom non blocca nessun sito.");
+        tips.unshift("Aprite lo stesso sito dal telefono (in Wi‑Fi o in 4G): se lì si apre e dal PC col cavo no, è il vostro firewall. Chiedete al vostro tecnico di rete di sbloccarlo.");
+      } else {
+        tx.push("Non si apre: <b>" + badSites.map(esc).join(", ") + "</b>. Gli altri " + okSites + " siti sì, quindi il problema è di quel sito, non della linea.");
+        tips.push("Riprovate più tardi: quando un solo sito non si apre, di solito è un problema del sito stesso. Se dal telefono invece si apre, può essere il vostro firewall a bloccarlo.");
+      }
     } else {
       st = "ko"; title = "Molti siti non si aprono";
       tx.push("Si aprono solo " + okSites + " siti su " + R.sites.length + ". Potrebbe esserci un blocco (firewall, filtro contenuti o antivirus) su questo dispositivo o sul router.");
+      R.fwSusp = badSites;
+      tips.push("Aprite lo stesso sito dal telefono (in Wi‑Fi o in 4G): se lì si apre e dal PC col cavo no, è il vostro firewall. Chiedete al vostro tecnico di rete di sbloccarlo.");
       tips.push("Provate da un altro PC: se lì funziona, il blocco è su questo computer. Altrimenti mandateci il riepilogo.");
     }
   }
@@ -634,6 +644,7 @@ const grade = t => t >= 90 ? ["Ottima", "😄", "ok"] : t >= 75 ? ["Buona", "�
 /* Se la linea è a posto: chi chiamare per il problema rimasto */
 function whoToCall() {
   const P = R.picked, w = [];
+  if (R.fwSusp && R.fwSusp.length) w.push(["🧱", "Il vostro tecnico di rete: controlli il firewall", "Non si aprono " + R.fwSusp.join(", ") + " mentre il resto di Internet sì. Di solito è il firewall della vostra rete che li blocca (dal Wi‑Fi o dal telefono magari si aprono): fatelo controllare e sbloccare."]);
   if (P.includes("app")) w.push(["💻", "Il fornitore del software che non funziona", "La linea funziona: è il programma (gestionale, cassa, prenotazioni…) o il suo server che non va. Chiamate chi vi fornisce quel software."]);
   if (P.includes("voip")) {
     const cx = R.voip.find(v => /3cx/i.test(v.name));
@@ -696,6 +707,7 @@ function report(title) {
     "DNS: " + (R.dnsRes ? R.dnsRes.okN + "/" + R.dnsRes.tot + " nomi risolti" : "-"),
     ...[...R.voip, ...R.apps].map(a => a.name + ": " + f(a)),
     "Siti aperti: " + R.sites.filter(a => a.ok).length + "/" + R.sites.length + (R.sites.some(a => !a.ok) ? " — NON si aprono: " + R.sites.filter(a => !a.ok).map(a => a.name).join(", ") : ""),
+    ...(R.fwSusp && R.fwSusp.length ? ["⚠ Possibile blocco del FIREWALL del cliente (linea OK, alcuni siti/streaming bloccati)"] : []),
     "",
     "Punteggio linea: " + (R.score ?? "-") + "/100",
     "Esito: " + title.replace(/<[^>]+>/g, ""),
