@@ -88,6 +88,12 @@ a.go{display:block;text-align:center;text-decoration:none;background:linear-grad
 .call{margin-top:14px;padding:14px 16px;border-radius:14px;background:linear-gradient(90deg,#2bc0e422,#f0136a22);border:1px solid #2bc0e466}
 .call h3{margin:0 0 6px;font-size:18px}.who{display:flex;gap:12px;padding:8px 0}.who>b{font-size:26px;line-height:1;flex:none}.who p{margin:2px 0 0;color:#d4d4de;font-size:15px}
 .when{margin:0 0 4px;color:var(--mut);font-size:14px}
+.cl{position:relative}
+#clList{position:absolute;left:0;right:0;top:100%;z-index:20;margin-top:4px;max-height:320px;overflow:auto;background:#1e1e2a;border:1px solid var(--line);border-radius:12px;padding:4px;box-shadow:0 12px 30px #0008}
+#clList button{all:unset;box-sizing:border-box;display:flex;justify-content:space-between;gap:10px;width:100%;padding:11px 12px;border-radius:9px;cursor:pointer}
+#clList button:hover,#clList button:focus-visible{background:#2a1220;outline:none}#clList button small{color:var(--mut)}
+#clList .free{border-top:1px solid var(--line);color:var(--mut);font-size:14px}
+.clsel{display:block;margin-top:6px;color:var(--ok);font-size:14px;min-height:20px}.clsel.no{color:var(--warn)}
 footer{text-align:center;color:var(--mut);font-size:13px;padding:10px 16px 30px}
 footer b{color:var(--ink)}
 @media(max-width:600px){.row2{grid-template-columns:1fr}.big{grid-template-columns:1fr 1fr}section{padding:18px}}
@@ -119,7 +125,8 @@ footer b{color:var(--ink)}
     <p class="hint">Scegliete una o più voci.</p>
     <div class="opts" id="opts"></div>
     <div class="row2">
-      <div><label for="hotel">Hotel, bar o ristorante</label><input id="hotel" placeholder="Nome o ragione sociale" autocomplete="organization"></div>
+      <div class="cl"><label for="hotel">Cercate il vostro nome nell'elenco</label><input id="hotel" placeholder="Scrivete qualche lettera…" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="clList">
+        <div id="clList" role="listbox" hidden></div><small id="clSel" class="clsel"></small></div>
       <div><label for="where">Dove succede?</label><input id="where" placeholder="Es. reception, camere, ufficio…"></div>
     </div>
     <div style="margin-top:16px"><label>Da quale dispositivo fate il test?</label>
@@ -284,7 +291,7 @@ $("checks").onclick = e => {
   $("f-" + id).textContent = v === "no" ? "👉 " + c[3] : v === "ns" ? "💡 " + c[4] : "";
   canGo();
 };
-function canGo() { $("go").disabled = !picked.size || CHECKS.some(c => !chk[c[0]]); }
+function canGo() { if ($("go")) $("go").disabled = !picked.size || CHECKS.some(c => !chk[c[0]]) || !cliente; }
 $("heroM").innerHTML = mascot("laugh", "mascot");
 const COLO = {MXP:"Milano",LIN:"Milano",TRN:"Torino",ZRH:"Zurigo",GVA:"Ginevra",FCO:"Roma",MRS:"Marsiglia",FRA:"Francoforte",PAR:"Parigi",CDG:"Parigi",VIE:"Vienna",MUC:"Monaco"};
 
@@ -304,7 +311,35 @@ $("dev").onclick = e => {
   dev = b.dataset.d;
   $("dev").querySelectorAll(".opt").forEach(x => x.setAttribute("aria-pressed", x === b));
 };
-try { $("hotel").value = localStorage.getItem("ft_hotel") || ""; } catch(e) {}
+/* Elenco clienti: solo nome e codice */
+const CLIENTI = [["3 Chalet", ""], ["Appartamenti Perrères (GHC)", ""], ["Appartamenti Perrères (Rocce Nere)", ""], ["Base 3 Villa Gufo", ""], ["Casa del Golf", ""], ["Casa Lombard", "CRV058"], ["Casa Montana", ""], ["Cervino SpA", ""], ["Chalet François", ""], ["Chalet Perreres", "CRV059"], ["Chalet Villa Chiarina", "CRV060"], ["Eden's Pub", ""], ["Fior di Roccia", "CRV057"], ["Fishing Club", ""], ["Grand Hotel Cervino", ""], ["Gros Cidac", ""], ["Hotel Astoria", ""], ["Hotel Bergman", ""], ["Hotel Bettiol", ""], ["Hotel Breithorn", ""], ["Hotel Bucaneve", ""], ["Hotel Chalet Valdôtain", ""], ["Hotel Cime Bianche", "CRV062"], ["Hotel Compagnoni", ""], ["Hotel Edelweiss", ""], ["Hotel Europa", ""], ["Hotel Excelsior Planet", ""], ["Hotel Jumeaux", ""], ["Hotel Les Neiges d'Antan", ""], ["Hotel Marmore", ""], ["Hotel Meublé Joly", ""], ["Hotel Mignon", ""], ["Hotel Miravidi", ""], ["Hotel Mon Rêve", ""], ["Hotel Piolet Nord Boschetto", ""], ["Hotel Principe delle Nevi", ""], ["Hotel Red Fox", ""], ["La Cresta Chalet", ""], ["La Fenice srl", ""], ["La Luge", ""], ["Love", ""], ["Mont Cervin", ""], ["Resort Saint Hubertus", ""], ["Rocce Nere bar", ""], ["Rocce Nere Ristorante", ""], ["Scuola Sci (Maestri)", ""], ["Sky Bar Plan Maison (Valtur)", ""], ["Studio Odisio", ""], ["Super G", ""], ["The Glow", "CRV056"], ["Uffici Scuola Sci", "CRV053"], ["Valtur Cervinia", ""], ["Villa Freddolina", ""], ["Ymeletrob", ""]];
+let cliente = null;   // { n, k, free }
+const norm = t => String(t).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+function pickCl(c) {
+  cliente = c; $("hotel").value = c.n; $("clList").hidden = true; $("hotel").setAttribute("aria-expanded", "false");
+  $("clSel").className = "clsel" + (c.free ? " no" : "");
+  $("clSel").textContent = c.free ? "Non siete nell'elenco: useremo «" + c.n + "»" : "✓ " + c.n + (c.k ? " · codice " + c.k : "");
+  try { localStorage.setItem("ft_cl", JSON.stringify(c)); } catch (e) {}
+  canGo();
+}
+function showCl() {
+  const q = norm($("hotel").value), box = $("clList");
+  if (cliente && $("hotel").value !== cliente.n) { cliente = null; $("clSel").textContent = ""; canGo(); }
+  if (!q) { box.hidden = true; return; }
+  const m = CLIENTI.filter(([n, k]) => norm(n + " " + k).includes(q)).slice(0, 8);
+  box.innerHTML = m.map(([n, k], i) => `<button type="button" role="option" data-i="${CLIENTI.findIndex(x => x[0] === n)}"><span>${esc(n)}</span><small>${esc(k)}</small></button>`).join("") +
+    `<button type="button" class="free" data-free="1">Non trovo il mio nome: uso «${esc($("hotel").value.trim())}»</button>`;
+  box.hidden = false; $("hotel").setAttribute("aria-expanded", "true");
+}
+$("hotel").addEventListener("input", showCl);
+$("hotel").addEventListener("focus", showCl);
+$("clList").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.free) { const t = $("hotel").value.trim(); if (t) pickCl({ n: t, k: "", free: true }); return; }
+  const [n, k] = CLIENTI[+b.dataset.i]; pickCl({ n, k });
+});
+document.addEventListener("click", e => { if (!e.target.closest(".cl")) $("clList").hidden = true; });
+try { const s = JSON.parse(localStorage.getItem("ft_cl") || "null"); if (s && s.n) pickCl(s); } catch (e) {}
 
 /* ---------- strumenti di misura ---------- */
 async function timed(url, opt = {}, ms = 8000) {
@@ -406,7 +441,7 @@ const stOf = (v, w, k) => v <= w ? "ok" : v <= k ? "warn" : "ko";      // più b
 const stHi = (v, w, k) => v >= w ? "ok" : v >= k ? "warn" : "ko";      // più alto è meglio
 
 async function run() {
-  try { localStorage.setItem("ft_hotel", $("hotel").value); } catch (e) {}
+
   $("ask").style.display = "none"; $("out").style.display = "none"; $("run").style.display = "block";
   $("list").innerHTML = ""; $("bar").style.width = "0";
   R = { when: new Date(), picked: [...picked], dev, chk: { ...chk }, net: {}, voip: [], apps: [], sites: [] };
@@ -645,7 +680,7 @@ function report(title) {
   const nm = Object.fromEntries(OPTS.map(o => [o[0], o[2]]));
   return [
     "TEST RETE BREUIL-CERVINIA — " + R.when.toLocaleString("it-IT"),
-    "Struttura: " + ($("hotel").value || "-") + "   Dove: " + ($("where").value || "-"),
+    "Cliente: " + (cliente ? cliente.n + (cliente.k ? " (" + cliente.k + ")" : "") + (cliente.free ? " [non in elenco]" : "") : "-") + "   Dove: " + ($("where").value || "-"),
     "Problema segnalato: " + R.picked.map(i => nm[i]).join(", "),
     "Dispositivo usato: " + DEV[R.dev] + (R.dev !== "cavo" ? "  ⚠ NON col cavo" : ""),
     "Controlli rack: apparati (anche FT) alimentati " + ANS[R.chk.power] + " | firewall acceso " + ANS[R.chk.fw],
@@ -665,7 +700,11 @@ function report(title) {
     "Punteggio linea: " + (R.score ?? "-") + "/100",
     "Esito: " + title.replace(/<[^>]+>/g, ""),
     ...(R.call && R.call.length ? ["Da chiamare: " + R.call.map(c => c[1]).join(", ")] : []),
-    "Dispositivo: " + navigator.userAgent
+    "Dispositivo: " + navigator.userAgent,
+    "",
+    "#FT " + JSON.stringify({ v: 1, c: cliente ? cliente.n : "", k: cliente ? cliente.k : "", t: Math.floor(R.when / 1000),
+      sc: R.score ?? null, dn: R.down?.ok ? R.down.mbps : null, up: R.up?.ok ? R.up.mbps : null, lat: p.ok ? p.avg : null, loss: p.ok ? p.loss : null,
+      asn: R.isp?.asn || null, ip: (R.colo || {}).ip || null, dev: R.dev, pb: R.picked })
   ].join("\n");
 }
 
