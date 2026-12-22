@@ -459,6 +459,8 @@ async function run() {
   R.net.ft = await reach(CONFIG.fibertelecom); set("ft", R.net.ft.ok ? "ok" : "ko", R.net.ft.ok ? Math.round(R.net.ft.ms) + " ms" : "Non risponde"); tick("Salutiamo Fiber Telecom… 👋");
 
   const online = R.net.g8.ok || R.net.dns.ok;
+  R.g8Blocked = !R.net.g8.ok && R.net.dns.ok;
+  if (R.g8Blocked) set("g8", "warn", "Bloccato? (firewall)");
   line("ping", "Latenza e pacchetti persi", "Prove continue per " + CONFIG.pingSec + " secondi");
   $("msg").textContent = "30 secondi di prove continue per scovare i pacchetti persi: è quello che conta per il telefono… 📞";
   if (online) {
@@ -614,6 +616,10 @@ function verdict() {
       tips.push("Provate da un altro PC: se lì funziona, il blocco è su questo computer. Altrimenti mandateci il riepilogo.");
     }
   }
+  if (R.g8Blocked) {
+    tx.push("<br><br>🧱 <b>8.8.8.8 non risponde, ma i siti sì:</b> la linea funziona. Molti firewall bloccano il ping e le prove dirette verso 8.8.8.8 (il DNS di Google) per sicurezza: è normale e non è un guasto. Se però vi serve, chiedete al vostro tecnico di rete di controllare le regole del firewall.");
+    R.fwSusp = (R.fwSusp || []).concat(["8.8.8.8"]);
+  }
   if (!tx.length) tx.push("Linea, telefono e velocità sono tutti a posto.");
   if (R.isp && R.isp.asn && !R.isp.ft) title = "Attenzione: non state usando la linea Fiber Telecom";
   if (R.dev !== "cavo") {
@@ -696,7 +702,7 @@ function report(title) {
     "Dispositivo usato: " + DEV[R.dev] + (R.dev !== "cavo" ? "  ⚠ NON col cavo" : ""),
     "Controlli rack: apparati (anche FT) alimentati " + ANS[R.chk.power] + " | firewall acceso " + ANS[R.chk.fw],
     "",
-    "8.8.8.8: " + f(n.g8) + " | DNS: " + (n.dns.ok ? "OK" : "KO") + " | Fiber Telecom: " + f(n.ft),
+    "8.8.8.8: " + (R.g8Blocked ? "BLOCCATO (probabile firewall del cliente, i siti si aprono)" : f(n.g8)) + " | DNS: " + (n.dns.ok ? "OK" : "KO") + " | Fiber Telecom: " + f(n.ft),
     "Latenza: " + (p.ok ? p.avg + " ms (min " + p.ms + ", jitter " + p.jitter + ")" : "-") + " | Persi: " + (p.ok ? p.loss + "% (" + p.lost + " senza risposta + " + p.spikes + " ritrasmessi su " + p.n + " prove in " + CONFIG.pingSec + " s)" : "-"),
     "Download: " + (R.down?.ok ? R.down.mbps + " Mbit/s" : "-") + " | Upload: " + (R.up?.ok ? R.up.mbps + " Mbit/s" : "-"),
     "Latenza sotto carico: " + (R.bloat != null ? "+" + R.bloat + " ms" : "-"),
