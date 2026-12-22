@@ -81,6 +81,12 @@ a.go{display:block;text-align:center;text-decoration:none;background:linear-grad
 .q .opt[data-v=no][aria-pressed=true]{border-color:var(--ko);background:#2a1212}
 .q .fix{display:none;margin-top:10px;padding:10px 12px;border-radius:10px;background:#2a1212;border:1px solid #ff4d4d66;font-size:15px}
 .q.no .fix{display:block}.q.ns .fix{display:block;background:#2a2312;border-color:#ffb02066}
+.score{display:flex;align-items:center;gap:12px;margin-top:18px;padding:14px 16px;border-radius:14px;background:#0f0f16;border:1px solid var(--line)}
+.score>b{font-size:48px;line-height:1;font-weight:800}.score>span{color:var(--mut);margin-left:-8px;align-self:flex-end;padding-bottom:6px}
+.score>div{flex:1}.sbar{height:10px;border-radius:99px;background:#262634;margin-top:8px;overflow:hidden}.sbar i{display:block;height:100%;border-radius:99px}
+.score.ok>b{color:var(--ok)}.score.ok .sbar i{background:var(--ok)}.score.warn>b{color:var(--warn)}.score.warn .sbar i{background:var(--warn)}.score.ko>b{color:var(--ko)}.score.ko .sbar i{background:var(--ko)}
+.call{margin-top:14px;padding:14px 16px;border-radius:14px;background:linear-gradient(90deg,#2bc0e422,#f0136a22);border:1px solid #2bc0e466}
+.call h3{margin:0 0 6px;font-size:18px}.who{display:flex;gap:12px;padding:8px 0}.who>b{font-size:26px;line-height:1;flex:none}.who p{margin:2px 0 0;color:#d4d4de;font-size:15px}
 footer{text-align:center;color:var(--mut);font-size:13px;padding:10px 16px 30px}
 footer b{color:var(--ink)}
 @media(max-width:600px){.row2{grid-template-columns:1fr}.big{grid-template-columns:1fr 1fr}section{padding:18px}}
@@ -533,10 +539,47 @@ function verdict() {
   return [st, title, tx.join(" "), tips];
 }
 
+/* Punteggio 0-100 della linea */
+function score() {
+  const n = R.net, p = R.ping || {}, lin = (v, good, bad) => v == null ? 0 : Math.max(0, Math.min(1, (bad - v) / (bad - good)));
+  if (!(n.g8.ok || n.dns.ok)) return { tot: 0, parts: [] };
+  const parts = [
+    ["Connessione e DNS", 20, (n.g8.ok || n.ft.ok ? 0.5 : 0) + (n.dns.ok ? 0.5 : 0)],
+    ["Download", 15, R.down?.ok ? Math.min(1, R.down.mbps / 20) : 0],
+    ["Upload", 10, R.up?.ok ? Math.min(1, R.up.mbps / 5) : 0],
+    ["Latenza", 15, p.ok ? lin(p.avg, 60, 200) : 0],
+    ["Pacchetti persi", 20, p.ok ? lin(p.loss, 1, 5) : 0],
+    ["Sotto carico", 10, R.bloat != null ? lin(R.bloat, 30, 200) : 0.5],
+    ["Siti più usati", 10, R.sites.length ? R.sites.filter(a => a.ok).length / R.sites.length : 1]
+  ];
+  return { tot: Math.round(parts.reduce((a, [, w, f]) => a + w * f, 0)), parts };
+}
+const grade = t => t >= 90 ? ["Ottima", "😄", "ok"] : t >= 75 ? ["Buona", "🙂", "ok"] : t >= 50 ? ["Così così", "😐", "warn"] : ["Problemi", "😟", "ko"];
+
+/* Se la linea è a posto: chi chiamare per il problema rimasto */
+function whoToCall() {
+  const P = R.picked, w = [];
+  if (P.includes("app")) w.push(["💻", "Il fornitore del gestionale / programma", "La linea funziona: è il programma o il suo server che non va. Chiamate chi vi fornisce il gestionale."]);
+  if (P.includes("voip")) w.push(["📞", "Il fornitore del centralino / telefono", "La linea regge bene la voce: fate controllare il centralino o il servizio telefonico."]);
+  if (P.includes("site")) w.push(["🌐", "Il gestore del sito", "Internet funziona: se un sito non si apre, il problema è del sito stesso."]);
+  if (P.some(x => ["wifi", "slow", "video", "noint", "other"].includes(x)) || !w.length)
+    w.push(["🛠️", "Il vostro tecnico di rete", "La linea Fiber Telecom arriva bene fino al rack: il problema è nella rete interna (Wi‑Fi, switch, cavi, PC). Chiamate il vostro tecnico di rete."]);
+  return w;
+}
+
 function results() {
-  const [st, title, tx, tips] = verdict();
+  let [st, title, tx, tips] = verdict();
+  const sc = score(), [gName, gEmo, gSt] = grade(sc.tot);
+  R.score = sc.tot;
+  const allOk = sc.tot >= 75 && (!R.isp?.asn || R.isp.ft) && st !== "ko";
+  R.call = allOk ? whoToCall() : [];
+  if (allOk) { st = "ok"; title = "La linea Fiber Telecom funziona bene 💪"; }
   $("verdict").className = st;
-  $("verdict").innerHTML = mascot(st === "ok" ? "laugh" : st === "warn" ? "meh" : "sad", "mascot vm") + `<h2>${title}</h2><p style="margin:0">${tx}</p><ul>${tips.map(t => "<li>" + t + "</li>").join("")}</ul><a class="go wa" href="#" target="_blank" rel="noopener">Invia il risultato a Maximilian su WhatsApp</a>`;
+  $("verdict").innerHTML = mascot(st === "ok" ? "laugh" : st === "warn" ? "meh" : "sad", "mascot vm") + `<h2>${title}</h2><p style="margin:0">${tx}</p><ul>${tips.map(t => "<li>" + t + "</li>").join("")}</ul>
+    <div class="score ${gSt}"><b>${sc.tot}</b><span>/100</span><div><strong>Punteggio linea: ${gName} ${gEmo}</strong>
+      <div class="sbar"><i style="width:${sc.tot}%"></i></div></div></div>
+    ${R.call.length ? `<div class="call"><h3>📣 Chi chiamare adesso</h3>${R.call.map(([e, who, why]) => `<div class="who"><b>${e}</b><div><strong>${who}</strong><p>${why}</p></div></div>`).join("")}</div>` : ""}
+    <a class="go wa" href="#" target="_blank" rel="noopener">Invia il risultato a Maximilian su WhatsApp</a>`;
   const p = R.ping || {}, c = R.colo || {};
   $("srv").textContent = c.colo ? "Server di misura: " + (COLO[c.colo] || c.colo) + " (" + c.colo + ")" + (c.ip ? " · Il vostro IP: " + c.ip : "") : "";
   const k = [["Download", R.down?.ok ? R.down.mbps : "—", "Mbit/s"], ["Upload", R.up?.ok ? R.up.mbps : "—", "Mbit/s"],
@@ -569,7 +612,9 @@ function report(title) {
     ...[...R.voip, ...R.apps].map(a => a.name + ": " + f(a)),
     "Siti aperti: " + R.sites.filter(a => a.ok).length + "/" + R.sites.length + (R.sites.some(a => !a.ok) ? " — NON si aprono: " + R.sites.filter(a => !a.ok).map(a => a.name).join(", ") : ""),
     "",
+    "Punteggio linea: " + (R.score ?? "-") + "/100",
     "Esito: " + title.replace(/<[^>]+>/g, ""),
+    ...(R.call && R.call.length ? ["Da chiamare: " + R.call.map(c => c[1]).join(", ")] : []),
     "Dispositivo: " + navigator.userAgent
   ].join("\n");
 }
