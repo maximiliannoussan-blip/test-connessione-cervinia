@@ -112,7 +112,7 @@ footer b{color:var(--ink)}
     <div class="pc"><b class="i">🖥️</b><div><b>Fate il test dal PC fisso collegato con il cavo</b>
       <p>Il Wi‑Fi spesso è più lento e soffre di interferenze (muri, altri dispositivi, distanza dal router): un test fatto in Wi‑Fi può far sembrare guasta una linea che funziona benissimo. Per un risultato affidabile usate sempre il PC fisso col cavo di rete.</p></div></div>
     <h2>Prima un controllo veloce 🔌</h2>
-    <p class="hint">Andate al rack (l'armadio di rete) e verificate questi tre punti: spesso il problema si risolve già qui.</p>
+    <p class="hint">Andate al rack (l'armadio di rete) e verificate questi due punti: spesso il problema si risolve già qui.</p>
     <div id="checks"></div>
     <h2 style="margin-top:22px">Cosa non va?</h2>
     <p class="hint">Scegliete una o più voci.</p>
@@ -197,6 +197,13 @@ const CONFIG = {
   monitorMin: 5        // durata del monitoraggio continuo
 };
 /* ================================================== */
+/* Link personalizzato per ogni cliente:
+   .../test-connessione-cervinia/?3cx=nomecliente.3cx.eu:5001&gestionale=https://...  */
+{
+  const q = new URLSearchParams(location.search), fix = u => /^https?:\/\//i.test(u) ? u : "https://" + u;
+  if (q.get("3cx")) CONFIG.voip.push({ name: "Server centralino 3CX", url: fix(q.get("3cx")) });
+  if (q.get("gestionale")) CONFIG.apps.push({ name: "Gestionale / software", url: fix(q.get("gestionale")) });
+}
 
 /* Fibrino, il router simpatico. mood: "laugh" | "meh" | "sad" */
 function mascot(mood, cls) {
@@ -229,8 +236,8 @@ function mascot(mood, cls) {
 const OPTS = [
   ["noint",  "🚫", "Internet non va proprio"],
   ["slow",   "🐢", "Va tutto lento"],
-  ["voip",   "📞", "Telefono: cade, gracchia, non si sente"],
-  ["app",    "💻", "Il gestionale non funziona"],
+  ["voip",   "📞", "Telefono / centralino 3CX: cade, gracchia, non si sente"],
+  ["app",    "💻", "Un programma o software non funziona"],
   ["site",   "🌐", "Un sito non si apre"],
   ["wifi",   "📶", "Wi‑Fi in camera o per gli ospiti"],
   ["video",  "🎥", "Videochiamate che scattano"],
@@ -241,12 +248,9 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">"
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const picked = new Set();
 const CHECKS = [
-  ["power", "Gli apparati nel rack sono alimentati?", "Andate al rack (armadio di rete) e verificate che gli apparati abbiano corrente: prese, ciabatte/PDU e interruttori accesi.",
-   "Senza corrente non funziona niente: verificate nel rack prese, ciabatte/PDU e interruttori, ridate corrente agli apparati e aspettate 3–5 minuti prima di fare il test.",
-   "Guardate nel rack: se gli apparati hanno le luci spente, manca la corrente."],
-  ["ft", "Gli apparati Fiber Telecom nel rack sono accesi?", "Verificate nel rack che gli apparati FT siano alimentati e abbiano le luci accese.",
-   "Se gli apparati FT nel rack sono spenti la linea non può arrivare: verificate che abbiano corrente (presa, PDU, alimentatore), riaccendeteli e aspettate 5 minuti. Se restano spenti, fate comunque il test e mandate il risultato a Maximilian.",
-   "Nel rack cercate gli apparati Fiber Telecom (FT): se hanno le luci spente, non sono alimentati."],
+  ["power", "Gli apparati nel rack (anche quelli Fiber Telecom) sono alimentati e accesi?", "Andate al rack (armadio di rete): prese, ciabatte/PDU e interruttori accesi, apparati FT con le luci accese.",
+   "Senza corrente la linea non può arrivare: verificate nel rack prese, ciabatte/PDU e alimentatori, riaccendete gli apparati (anche quelli Fiber Telecom) e aspettate 5 minuti. Se restano spenti, fate comunque il test e mandate il risultato a Maximilian.",
+   "Guardate nel rack: se gli apparati (anche quelli FT) hanno le luci spente, manca la corrente."],
   ["fw", "Il vostro firewall nel rack è acceso?", "Verificate nel rack che il vostro firewall sia alimentato e acceso.",
    "Il firewall è il cancello della vostra rete: se è spento o senza corrente, Internet non passa. Verificate l'alimentazione nel rack, accendetelo (o riavviatelo) e aspettate qualche minuto.",
    "Se non sapete qual è il firewall nel rack, va bene così: il test ci aiuterà a capirlo."]
@@ -466,16 +470,16 @@ async function run() {
 function verdict() {
   const P = R.picked, n = R.net, p = R.ping || {}, dn = R.down || {}, up = R.up || {};
   const online = n.g8.ok || n.dns.ok;
-  const badApps = [...R.voip, ...R.apps].filter(a => !a.ok).map(a => a.name);
+  const badApps = [...R.voip.filter(v => !/3cx/i.test(v.name)), ...R.apps].filter(a => !a.ok).map(a => a.name);
   const badSites = R.sites.filter(a => !a.ok).map(a => a.name), okSites = R.sites.length - badSites.length;
   const voipOk = p.ok && p.avg <= 150 && p.jitter <= 30 && p.loss <= 1;
   const fast = dn.ok && dn.mbps >= 20 && up.ok && up.mbps >= 5;
   const L = [];   // [stato, titolo, testo, consigli[]]
 
-  const noPow = R.chk.power === "no" || R.chk.ft === "no", noFw = R.chk.fw === "no";
+  const noPow = R.chk.power === "no", noFw = R.chk.fw === "no";
   if (!online && (noPow || noFw)) return ["ko", noPow ? "Probabile causa: gli apparati non hanno corrente 🔌" : "Probabile causa: il firewall è spento 🧱",
-    "Avete risposto che " + [R.chk.power === "no" && "gli apparati non hanno corrente", R.chk.ft === "no" && "gli apparati Fiber Telecom non sono alimentati", noFw && "il firewall è spento"].filter(Boolean).join(" e ") + ", e infatti la linea non esce su Internet.",
-    [noPow && "Controllate prese, ciabatte e interruttori e riaccendete gli apparati (anche quelli Fiber Telecom).",
+    "Avete risposto che " + [noPow && "gli apparati nel rack non hanno corrente", noFw && "il firewall è spento"].filter(Boolean).join(" e ") + ", e infatti la linea non esce su Internet.",
+    [noPow && "Controllate nel rack prese, ciabatte/PDU e interruttori e riaccendete gli apparati (anche quelli Fiber Telecom).",
      noFw && "Accendete o riavviate il firewall.",
      "Aspettate 5 minuti e rifate il test. Se è ancora rosso, inviate il risultato a Maximilian."].filter(Boolean)];
   if (!online) return ["ko", "La linea non esce su Internet 😟",
@@ -502,20 +506,23 @@ function verdict() {
   if (P.includes("app") || P.includes("site")) {
     if (badApps.length) { st = "warn"; title = "La rete funziona: è il server del programma che non risponde";
       tx.push("Non risponde: <b>" + badApps.map(esc).join(", ") + "</b>. Tutto il resto di Internet arriva bene, quindi non è un guasto della linea.");
-      tips.push("Contattate il fornitore del gestionale/sito e dite che il loro server non risponde dalla vostra rete."); }
+      tips.push("Contattate il fornitore del software o del sito e dite che il loro server non risponde dalla vostra rete."); }
     else if (CONFIG.apps.length) { tx.push("Anche i vostri programmi rispondono dalla rete."); tips.push("Provate a chiudere e riaprire il programma o a riavviare il PC."); }
-    else { tx.push("Internet funziona: se il gestionale non va, molto probabilmente è un problema del suo server o del programma."); tips.push("Contattate il fornitore del gestionale e dite che dalla vostra rete Internet arriva."); }
+    else { tx.push("Internet funziona: se un software non va, molto probabilmente è un problema del programma o del suo server."); tips.push("Contattate il fornitore del software e dite che dalla vostra rete Internet arriva."); }
   }
   if (P.includes("slow") || P.includes("video") || P.includes("wifi")) {
     if (!fast) { st = st === "ok" ? "warn" : st; title = "La linea risponde, ma la velocità è bassa"; tips.push("Chiudete download, aggiornamenti e backup in corso e rifate il test.", "Se resta bassa mandateci il riepilogo: lo verifichiamo noi."); }
     else tx.push("Qui la linea viaggia a <b>" + dn.mbps + " Mbit/s</b> in download e <b>" + up.mbps + "</b> in upload: ottimo.");
     if (P.includes("wifi")) tips.push("Se siete sul Wi‑Fi, rifate il test vicino al router o col cavo: se col cavo va forte, il collo di bottiglia è il Wi‑Fi (copertura o troppi dispositivi), non la fibra.");
   }
+  const cx = R.voip.find(v => /3cx/i.test(v.name));
+  if (cx && !cx.ok) { st = "warn"; tx.push("Il <b>server del centralino 3CX</b> non risponde, mentre il resto di Internet sì."); tips.push("Contattate chi gestisce il vostro centralino 3CX: il server non risponde dalla vostra rete."); }
+  else if (cx) tx.push("Il server del centralino 3CX risponde (" + Math.round(cx.ms) + " ms).");
   if (P.includes("voip") || P.includes("video")) {
     if (!voipOk) { st = "warn"; title = "La linea è instabile: il telefono ne risente";
       tx.push("Latenza " + (p.avg ?? "?") + " ms, variazione " + (p.jitter ?? "?") + " ms, pacchetti persi " + (p.loss ?? "?") + "%. Per una chiamata pulita servono meno di 150 ms, 30 ms e 1%.");
       tips.push("Rifate il test tra qualche minuto: se resta giallo/rosso mandateci il riepilogo."); }
-    else { tx.push("Latenza " + p.avg + " ms e " + p.loss + "% di pacchetti persi: la linea è perfetta per il telefono."); tips.push("Se le chiamate hanno ancora problemi, riavviate il telefono/centralino e contattate il fornitore del servizio VoIP."); }
+    else { tx.push("Latenza " + p.avg + " ms e " + p.loss + "% di pacchetti persi: la linea è perfetta per il telefono."); if (!cx || cx.ok) tips.push("Se le chiamate hanno ancora problemi, riavviate i telefoni e fate controllare il centralino 3CX."); }
   }
   if (P.includes("noint")) { tx.push("Da questo dispositivo Internet funziona."); tips.push("Se un altro PC o telefono non naviga, il problema è su quel dispositivo o sul suo Wi‑Fi: riavviatelo e verificate la rete a cui è collegato."); }
   if (R.sites.length) {
@@ -559,8 +566,13 @@ const grade = t => t >= 90 ? ["Ottima", "😄", "ok"] : t >= 75 ? ["Buona", "�
 /* Se la linea è a posto: chi chiamare per il problema rimasto */
 function whoToCall() {
   const P = R.picked, w = [];
-  if (P.includes("app")) w.push(["💻", "Il fornitore del gestionale / programma", "La linea funziona: è il programma o il suo server che non va. Chiamate chi vi fornisce il gestionale."]);
-  if (P.includes("voip")) w.push(["📞", "Il fornitore del centralino / telefono", "La linea regge bene la voce: fate controllare il centralino o il servizio telefonico."]);
+  if (P.includes("app")) w.push(["💻", "Il fornitore del software che non funziona", "La linea funziona: è il programma (gestionale, cassa, prenotazioni…) o il suo server che non va. Chiamate chi vi fornisce quel software."]);
+  if (P.includes("voip")) {
+    const cx = R.voip.find(v => /3cx/i.test(v.name));
+    w.push(["📞", "Il fornitore del centralino 3CX", cx && !cx.ok
+      ? "Il server 3CX non risponde mentre il resto di Internet sì: fate controllare il server 3CX a chi lo gestisce."
+      : "La linea regge bene la voce" + (cx ? " e il server 3CX risponde" : "") + ": fate controllare il centralino 3CX e i telefoni a chi li gestisce."]);
+  }
   if (P.includes("site")) w.push(["🌐", "Il gestore del sito", "Internet funziona: se un sito non si apre, il problema è del sito stesso."]);
   if (P.some(x => ["wifi", "slow", "video", "noint", "other"].includes(x)) || !w.length)
     w.push(["🛠️", "Il vostro tecnico di rete", "La linea Fiber Telecom arriva bene fino al rack: il problema è nella rete interna (Wi‑Fi, switch, cavi, PC). Chiamate il vostro tecnico di rete."]);
@@ -573,7 +585,8 @@ function results() {
   R.score = sc.tot;
   const allOk = sc.tot >= 75 && (!R.isp?.asn || R.isp.ft) && st !== "ko";
   R.call = allOk ? whoToCall() : [];
-  if (allOk) { st = "ok"; title = "La linea Fiber Telecom funziona bene 💪"; }
+  if (allOk) { st = "ok"; title = [...R.voip, ...R.apps].some(a => !a.ok)
+    ? "La linea Fiber Telecom funziona: il problema è altrove 🔎" : "La linea Fiber Telecom funziona bene 💪"; }
   $("verdict").className = st;
   $("verdict").innerHTML = mascot(st === "ok" ? "laugh" : st === "warn" ? "meh" : "sad", "mascot vm") + `<h2>${title}</h2><p style="margin:0">${tx}</p><ul>${tips.map(t => "<li>" + t + "</li>").join("")}</ul>
     <div class="score ${gSt}"><b>${sc.tot}</b><span>/100</span><div><strong>Punteggio linea: ${gName} ${gEmo}</strong>
@@ -600,7 +613,7 @@ function report(title) {
     "Struttura: " + ($("hotel").value || "-") + "   Dove: " + ($("where").value || "-"),
     "Problema segnalato: " + R.picked.map(i => nm[i]).join(", "),
     "Dispositivo usato: " + DEV[R.dev] + (R.dev !== "cavo" ? "  ⚠ NON col cavo" : ""),
-    "Controlli: corrente apparati " + ANS[R.chk.power] + " | apparati FT alimentati " + ANS[R.chk.ft] + " | firewall acceso " + ANS[R.chk.fw],
+    "Controlli rack: apparati (anche FT) alimentati " + ANS[R.chk.power] + " | firewall acceso " + ANS[R.chk.fw],
     "",
     "8.8.8.8: " + f(n.g8) + " | DNS: " + (n.dns.ok ? "OK" : "KO") + " | Fiber Telecom: " + f(n.ft),
     "Latenza: " + (p.ok ? p.avg + " ms (min " + p.ms + ", jitter " + p.jitter + ")" : "-") + " | Persi: " + (p.ok ? p.loss + "% (" + p.lost + " senza risposta + " + p.spikes + " ritrasmessi su " + p.n + " prove in " + CONFIG.pingSec + " s)" : "-"),
