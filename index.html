@@ -87,6 +87,7 @@ a.go{display:block;text-align:center;text-decoration:none;background:linear-grad
 .score.ok>b{color:var(--ok)}.score.ok .sbar i{background:var(--ok)}.score.warn>b{color:var(--warn)}.score.warn .sbar i{background:var(--warn)}.score.ko>b{color:var(--ko)}.score.ko .sbar i{background:var(--ko)}
 .call{margin-top:14px;padding:14px 16px;border-radius:14px;background:linear-gradient(90deg,#2bc0e422,#f0136a22);border:1px solid #2bc0e466}
 .call h3{margin:0 0 6px;font-size:18px}.who{display:flex;gap:12px;padding:8px 0}.who>b{font-size:26px;line-height:1;flex:none}.who p{margin:2px 0 0;color:#d4d4de;font-size:15px}
+.when{margin:0 0 4px;color:var(--mut);font-size:14px}
 footer{text-align:center;color:var(--mut);font-size:13px;padding:10px 16px 30px}
 footer b{color:var(--ink)}
 @media(max-width:600px){.row2{grid-template-columns:1fr}.big{grid-template-columns:1fr 1fr}section{padding:18px}}
@@ -188,7 +189,22 @@ const CONFIG = {
     { name: "Booking.com", url: "https://www.booking.com" },
     { name: "La Stampa", url: "https://www.lastampa.it" },
     { name: "Radio Deejay", url: "https://www.deejay.it" },
-    { name: "Cervinia", url: "https://www.cervinia.it" }
+    { name: "Cervinia", url: "https://www.cervinia.it" },
+    // Streaming e TV (per gli ospiti)
+    { g: "tv", name: "Netflix", url: "https://www.netflix.com" },
+    { g: "tv", name: "Prime Video", url: "https://www.primevideo.com" },
+    { g: "tv", name: "Disney+", url: "https://www.disneyplus.com" },
+    { g: "tv", name: "DAZN", url: "https://www.dazn.com" },
+    { g: "tv", name: "HBO Max", url: "https://www.hbomax.com" },
+    { g: "tv", name: "RaiPlay", url: "https://www.raiplay.it" },
+    { g: "tv", name: "Mediaset Infinity", url: "https://mediasetinfinity.mediaset.it" },
+    { g: "tv", name: "NOW / Sky", url: "https://www.nowtv.it" },
+    { g: "tv", name: "Spotify", url: "https://open.spotify.com" },
+    // Lavoro
+    { g: "work", name: "Microsoft 365 / Outlook", url: "https://outlook.office.com" },
+    { g: "work", name: "Microsoft Teams", url: "https://teams.microsoft.com" },
+    { g: "work", name: "Zoom", url: "https://zoom.us" },
+    { g: "work", name: "Gmail", url: "https://mail.google.com" }
   ],
   apps: [ /* { name:"Gestionale", url:"https://..." }, { name:"Sito dell'hotel", url:"https://..." } */ ],
   speed: "https://speed.cloudflare.com",
@@ -331,6 +347,13 @@ function loadedPinger() {
   (async () => { await sleep(600); while (on) { const r = await timed(CONFIG.speed + "/__down?bytes=0", { mode: "no-cors" }, 2500); if (on && r.ok) v.push(r.ms); await sleep(150); } })();
   return () => { on = false; if (v.length < 3) return null; const so = [...v].sort((a, b) => a - b); return Math.round(so[Math.floor(so.length / 2)]); };
 }
+async function dnsExists(host) {
+  try {
+    const c = new AbortController(); setTimeout(() => c.abort(), 5000);
+    const j = await (await fetch("https://dns.google/resolve?name=" + encodeURIComponent(host) + "&type=A", { cache: "no-store", signal: c.signal })).json();
+    return j.Status === 0 && (j.Answer || []).length > 0;
+  } catch (e) { return null; }
+}
 async function ispInfo() {
   try {
     const j = await (await timed2("https://ipwho.is/")).json();
@@ -387,7 +410,7 @@ async function run() {
   $("ask").style.display = "none"; $("out").style.display = "none"; $("run").style.display = "block";
   $("list").innerHTML = ""; $("bar").style.width = "0";
   R = { when: new Date(), picked: [...picked], dev, chk: { ...chk }, net: {}, voip: [], apps: [], sites: [] };
-  steps = 10 + CONFIG.voip.length + CONFIG.apps.length; done = 0;
+  steps = 11 + CONFIG.voip.length + CONFIG.apps.length; done = 0;
 
   line("g8", "Google DNS 8.8.8.8", "La linea esce su Internet?");
   $("msg").textContent = "Bussiamo alla porta di Internet… 🚪";
@@ -454,12 +477,22 @@ async function run() {
     }
   }
   $("msg").textContent = "Proviamo ad aprire i siti più usati… 📰🎧🏔️";
-  CONFIG.sites.forEach((a, i) => line("s" + i, a.name, a.url.replace("https://", "")));
+  const GRP = { tv: "Streaming e TV", work: "Lavoro e videochiamate" };
+  CONFIG.sites.forEach((a, i) => line("s" + i, a.name, (GRP[a.g] || "Siti") + " · " + a.url.replace("https://", "")));
   R.sites = await Promise.all(CONFIG.sites.map(async (a, i) => {
     const r = await reach(a.url);
-    set("s" + i, r.ok ? stOf(r.ms, 2000, 5000) : "ko", r.ok ? Math.round(r.ms) + " ms" : "Non si apre");
+    if (!r.ok) { const h = new URL(a.url).hostname; r.dns = await dnsExists(h); }
+    set("s" + i, r.ok ? stOf(r.ms, 2000, 5000) : "ko", r.ok ? Math.round(r.ms) + " ms" : r.dns === false ? "Nome non trovato" : "Non si apre");
     return { ...a, ...r };
   }));
+  tick();
+
+  // DNS: quanti nomi vengono risolti; per quelli che falliscono confrontiamo con il DNS pubblico di Google
+  line("dns2", "DNS e servizi raggiungibili", "Nomi trovati e siti/servizi aperti");
+  const tot = R.sites.length, okN = R.sites.filter(a => a.ok).length;
+  const dnsFail = R.sites.filter(a => !a.ok && a.dns === true).length;    // il nome esiste ma da qui non si apre
+  R.dnsRes = { tot, okN, dnsFail };
+  set("dns2", okN === tot ? "ok" : okN >= tot * 0.8 ? "warn" : "ko", okN + "/" + tot + " risolti");
   tick();
   tick("Fatto! ✅");
   await sleep(400);
@@ -526,7 +559,7 @@ function verdict() {
   }
   if (P.includes("noint")) { tx.push("Da questo dispositivo Internet funziona."); tips.push("Se un altro PC o telefono non naviga, il problema è su quel dispositivo o sul suo Wi‑Fi: riavviatelo e verificate la rete a cui è collegato."); }
   if (R.sites.length) {
-    if (!badSites.length) tx.push("Si aprono tutti i " + R.sites.length + " siti più usati (Google, YouTube, La Stampa, Deejay, Cervinia…).");
+    if (!badSites.length) tx.push("Si aprono tutti i " + R.sites.length + " siti e servizi provati: Google, La Stampa, Deejay, Cervinia, Netflix, Disney+, DAZN, HBO Max, Teams, Zoom…");
     else if (okSites >= R.sites.length / 2) {
       tx.push("Non si apre: <b>" + badSites.map(esc).join(", ") + "</b>. Gli altri " + okSites + " siti sì, quindi il problema è di quel sito, non della linea.");
       if (P.includes("site")) tips.push("Riprovate più tardi: quando un solo sito non si apre, di solito è un problema del sito stesso.");
@@ -588,13 +621,15 @@ function results() {
   if (allOk) { st = "ok"; title = [...R.voip, ...R.apps].some(a => !a.ok)
     ? "La linea Fiber Telecom funziona: il problema è altrove 🔎" : "La linea Fiber Telecom funziona bene 💪"; }
   $("verdict").className = st;
-  $("verdict").innerHTML = mascot(st === "ok" ? "laugh" : st === "warn" ? "meh" : "sad", "mascot vm") + `<h2>${title}</h2><p style="margin:0">${tx}</p><ul>${tips.map(t => "<li>" + t + "</li>").join("")}</ul>
+  $("verdict").innerHTML = mascot(st === "ok" ? "laugh" : st === "warn" ? "meh" : "sad", "mascot vm") + `<p class="when">🕒 Test del ${R.when.toLocaleDateString("it-IT")} alle ${R.when.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })}${$("hotel").value ? " · " + esc($("hotel").value) : ""}</p><h2>${title}</h2><p style="margin:0">${tx}</p><ul>${tips.map(t => "<li>" + t + "</li>").join("")}</ul>
     <div class="score ${gSt}"><b>${sc.tot}</b><span>/100</span><div><strong>Punteggio linea: ${gName} ${gEmo}</strong>
       <div class="sbar"><i style="width:${sc.tot}%"></i></div></div></div>
     ${R.call.length ? `<div class="call"><h3>📣 Chi chiamare adesso</h3>${R.call.map(([e, who, why]) => `<div class="who"><b>${e}</b><div><strong>${who}</strong><p>${why}</p></div></div>`).join("")}</div>` : ""}
     <a class="go wa" href="#" target="_blank" rel="noopener">Invia il risultato a Maximilian su WhatsApp</a>`;
   const p = R.ping || {}, c = R.colo || {};
-  $("srv").textContent = c.colo ? "Server di misura: " + (COLO[c.colo] || c.colo) + " (" + c.colo + ")" + (c.ip ? " · Il vostro IP: " + c.ip : "") : "";
+  const mi = c.colo === "MXP" || c.colo === "LIN";
+  $("srv").textContent = c.colo ? "Server di misura: " + (mi ? "Milano ✅" : (COLO[c.colo] || c.colo) + " ⚠ non Milano") + " (" + c.colo + ")" + (c.ip ? " · Il vostro IP: " + c.ip : "") : "";
+  if (R.down?.ok) $("srv").textContent += " · Film in 4K contemporanei: circa " + Math.floor(R.down.mbps / 25);
   const k = [["Download", R.down?.ok ? R.down.mbps : "—", "Mbit/s"], ["Upload", R.up?.ok ? R.up.mbps : "—", "Mbit/s"],
              ["Latenza", p.ok ? p.avg : "—", "ms (±" + (p.jitter ?? "–") + ")"], ["Pacchetti persi", p.ok ? p.loss : "—", "%"],
              ["Sotto carico", R.bloat != null ? "+" + R.bloat : "—", "ms"], ["Operatore", R.isp?.asn ? (R.isp.ft ? "Fiber Telecom" : "Altro") : "—", R.isp?.asn ? "AS" + R.isp.asn : ""]];
@@ -621,7 +656,9 @@ function report(title) {
     "Latenza sotto carico: " + (R.bloat != null ? "+" + R.bloat + " ms" : "-"),
     "Operatore: " + (R.isp?.asn ? (R.isp.isp || "") + " (AS" + R.isp.asn + ")" + (R.isp.ft ? "" : "  ⚠ NON Fiber Telecom") : "-") + (R.isp?.city ? " · " + R.isp.city : ""),
     ...(MON.done ? ["Monitoraggio " + CONFIG.monitorMin + " min: " + MON.n + " prove, " + MON.lost + " perse, " + MON.drops + " interruzioni, picco " + MON.max + " ms"] : []),
-    "Server misura: " + ((R.colo || {}).colo || "-") + " | IP: " + ((R.colo || {}).ip || "-"),
+    "Server misura: " + ((R.colo || {}).colo || "-") + ((R.colo || {}).colo && !["MXP", "LIN"].includes(R.colo.colo) ? " ⚠ NON Milano" : " (Milano)") + " | IP: " + ((R.colo || {}).ip || "-"),
+    "Film 4K contemporanei: " + (R.down?.ok ? "circa " + Math.floor(R.down.mbps / 25) : "-"),
+    "DNS: " + (R.dnsRes ? R.dnsRes.okN + "/" + R.dnsRes.tot + " nomi risolti" : "-"),
     ...[...R.voip, ...R.apps].map(a => a.name + ": " + f(a)),
     "Siti aperti: " + R.sites.filter(a => a.ok).length + "/" + R.sites.length + (R.sites.some(a => !a.ok) ? " — NON si aprono: " + R.sites.filter(a => !a.ok).map(a => a.name).join(", ") : ""),
     "",
